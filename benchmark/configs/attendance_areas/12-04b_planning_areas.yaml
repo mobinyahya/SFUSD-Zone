@@ -1,0 +1,157 @@
+# One attendance area per school, drawn on the district's planning areas
+# (PlanningArea_0: 276 polygons, students placed by their own lat/lon), each
+# optimized once and then evaluated many ways.
+#
+# 12-04b reruns 12-04 with two changes: corner contacts are no longer
+# adjacent (graph cache v19; PAs touching at a point cannot join a zone), and
+# compactness frees every boundary PA, school PAs included
+# (keep_centroid_radius 0). In 12-04, 23 of 50 compactness stages were proven
+# infeasible: with only the ~88 non-school boundary PAs free, the +/-10% FRL
+# band could not be met.
+#
+# Optimized for one market: the Nov 13 ideal baseline capacities, the
+# applied_or_enrolled population (Main Round market plus CBEDS enrollees), and
+# restrictive_aa_sib_no_ctip_nodesig -- restrictive attendance areas, sibling
+# access, no CTIP priority, no FRL reserves, designation off (a student the
+# match leaves unplaced on their own list plus their area's GE program stays
+# unassigned), matched by lottery DA on 5 MTB lotteries.
+#
+# Two stages, both on PlanningArea_0:
+#   unassigned  (ReCom, 600 s) minimizes
+#                 capacity_match (weight 1): students the full MID match leaves
+#                 unassigned
+#                 + w * frl_dissimilarity: the two-group FRL dissimilarity
+#                 across schools after that match, in percentage points,
+#               with w over 0/10/30/50/100;
+#   compactness (CP-SAT, 600 s) minimizes boundary_perimeter (shared PA
+#               boundary length, metres), freeing only the cut-edge endpoints
+#               (boundary band 0) and holding unassigned's school seats and FRL
+#               counts within +/-10% (capacity_reference, frl_reference_dev).
+# At least 20 resident students per zone; no zone FRL band, no polarization.
+#
+# Evaluated: every run's final map is matched under all four designation-off
+# policies (CTIP on/off x reserves on/off;
+# assignment/configs/attendance_areas/restrictive_aa_sib_nodesig_2627.yaml,
+# matching.policies: all) in the same applied_or_enrolled population, by
+# planning area: 4 evaluations per map.
+#
+# tasks:
+#   maps       -- unassigned, compactness; 10 seeds x 5 FRL weights = 50
+#   current_aa -- today's attendance areas expressed in planning areas (every
+#                 PA lies inside one 2013 area), scored and matched unchanged
+# 51 optimizations, 51 x 4 = 204 matched evaluations.
+#
+# Run: uv run python -m benchmark.slurm submit --config benchmark/configs/attendance_areas/12-04b_planning_areas.yaml
+
+name: attendance_areas_12-04b_planning_areas
+mode: run
+
+optimization_defaults:
+  centroids_type: all
+  hints: voronoi
+  workers: 1
+  save_solver_logs: false
+  save_solver_progress: false
+  mid_preference_source: stated
+  capacity_match_unassigned_weight: 1
+  capacity_match_designated_weight: 0
+  matching_policy: restrictive_aa_sib_no_ctip_nodesig
+  # Free every boundary PA during refinement, school PAs included (radius 1
+  # left too few free PAs to meet the FRL band in 12-04).
+  keep_centroid_radius: 0
+  centroid_neighbor_radius: 0
+  constraints:
+    frl_dev: -1
+    racial_dev: -1
+    overage: 0.10
+    shortage: 0.10
+    # auto is 1.2 x the farthest PA from its nearest school: 1.28 mi here.
+    max_distance: auto
+    boundary_prop: -1
+    min_zone_residents: 20
+
+sweep:
+  data:
+    - scenario: attendance-areas-2627
+      overrides:
+        filters:
+          optimization: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: applied_or_enrolled}
+          assignment: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: applied_or_enrolled}
+
+tasks:
+  - seed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    objective_weights:
+      - {capacity_match: 1, frl_dissimilarity: 0}
+      - {capacity_match: 1, frl_dissimilarity: 10}
+      - {capacity_match: 1, frl_dissimilarity: 30}
+      - {capacity_match: 1, frl_dissimilarity: 50}
+      - {capacity_match: 1, frl_dissimilarity: 100}
+    steps:
+      - name: unassigned
+        level: PlanningArea_0
+        method: recom
+        objective: weighted_sum
+        time_limit: 600
+        constraints: {overage: -1, shortage: -1}
+        options:
+          workers: 1
+          recom_iterations: -1
+          recom_burst_length: 25
+          recom_weights: hedge
+          recom_tree_sampler: random_mst
+          hints: voronoi
+      - name: compactness
+        level: PlanningArea_0
+        method: cp_bool
+        objective: boundary_perimeter
+        time_limit: 600
+        capacity_reference: unassigned
+        constraints: {frl_reference_dev: 0.10}
+        inputs:
+          - {source: previous, mode: assign, select: interior, radius: 0}
+          - {source: previous, mode: hint, select: boundary, radius: 0}
+
+  # Today's map, unchanged: zero ReCom moves from the attendance-area start,
+  # with every constraint off so nothing rejects it.
+  - seed: 1
+    hint_zoning: attendance_areas
+    objective_weights: {capacity_match: 1, frl_dissimilarity: 1}
+    constraints:
+      frl_dev: -1
+      racial_dev: -1
+      overage: -1
+      shortage: -1
+      max_distance: .inf
+      boundary_prop: -1
+      min_zone_residents: -1
+    steps:
+      - name: current_aa
+        level: PlanningArea_0
+        method: recom
+        objective: weighted_sum
+        time_limit: 60
+        options:
+          workers: 1
+          recom_iterations: 0
+
+execution:
+  output_dir: '/soalnas/share/data/school_choice/local_runs/attendance_areas_12-04b_planning_areas'
+  skip_existing: true
+  rerun_failed: true
+  sequential: false
+
+metrics:
+  strict: true
+  compute_stage_metrics: false
+  summary_csv: 'summary.csv'
+  stages_csv: 'stages.csv'
+
+visualization:
+  enabled: true
+  stages: final
+
+matching:
+  enabled: true
+  config: ../../../assignment/configs/attendance_areas/restrictive_aa_sib_nodesig_2627.yaml
+  compute_stage_assignments: false
+  policies: all
