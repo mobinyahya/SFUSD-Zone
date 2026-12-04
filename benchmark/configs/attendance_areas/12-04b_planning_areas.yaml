@@ -64,8 +64,8 @@ optimization_defaults:
   capacity_match_unassigned_weight: 1
   capacity_match_designated_weight: 0
   matching_policy: restrictive_aa_sib_no_ctip_nodesig
-  # Free every boundary PA during refinement, school PAs included (radius 1
-  # left too few free PAs to meet the FRL band in 12-04).
+  # Free every boundary PA during refinement, school PAs included: the ReCom
+  # map already satisfies the CP rule, so nothing needs holding around schools.
   keep_centroid_radius: 0
   centroid_neighbor_radius: 0
   constraints:
