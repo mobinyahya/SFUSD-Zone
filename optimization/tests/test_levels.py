@@ -1,6 +1,6 @@
 import pytest
 
-from optimization.levels import LEVEL_NODE_TARGETS, LevelSpec, level_unit
+from optimization.levels import LEVEL_NODE_TARGETS, LevelSpec, is_predefined, level_unit
 
 
 @pytest.mark.parametrize(
@@ -58,3 +58,25 @@ def test_level_unit_reads_retired_level_names():
     assert level_unit(LevelSpec("BlockGroup", 1)) == "BlockGroup"
     with pytest.raises(ValueError):
         level_unit("Foo_1")
+
+
+def test_named_level_parses_and_builds_from_its_base():
+    spec = LevelSpec.parse("Block_PA")
+    assert (spec.unit, spec.depth, spec.name) == ("Block", "PA", "Block_PA")
+    assert spec.is_named and not spec.is_base
+    assert spec.parent() == LevelSpec("Block", 0)
+    assert spec.filename == "Block_PA.pickle"
+    assert level_unit("Block_PA") == "Block"
+    assert is_predefined(spec) and is_predefined("Block_3")
+    assert not is_predefined("Block_9")
+
+
+@pytest.mark.parametrize("bad", ["BlockGroup_PA", "Block_pa", "Block_XX"])
+def test_unknown_named_levels_are_rejected(bad):
+    with pytest.raises(ValueError):
+        LevelSpec.parse(bad)
+
+
+def test_named_levels_sort_after_integer_depths():
+    levels = [LevelSpec.parse(name) for name in ("Block_PA", "Block_2", "Block_0")]
+    assert [level.name for level in sorted(levels)] == ["Block_0", "Block_2", "Block_PA"]

@@ -297,6 +297,11 @@ def test_parse_log_name_handles_units_with_underscores() -> None:
         "level": "attendance_area_1",
         "solver": "recom",
     }
+    assert parse_log_name("solver_01_Block_PA_cp_int.log") == {
+        "log_index": 1,
+        "level": "Block_PA",
+        "solver": "cp_int",
+    }
 
 
 def test_parse_gurobi_log_reads_the_node_table(tmp_path) -> None:

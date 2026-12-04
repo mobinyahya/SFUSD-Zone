@@ -683,7 +683,10 @@ def prepare_trajectory(events: pd.DataFrame, *, skip_initial: int = 0) -> pd.Dat
 
 def _level_key(level: str) -> tuple[str, float]:
     unit, _, depth = level.rpartition("_")
-    return unit, -float(depth)
+    try:
+        return unit, -float(depth)
+    except ValueError:  # A named level such as Block_PA sorts first.
+        return unit, -math.inf
 
 
 def visible_trajectories(

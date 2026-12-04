@@ -207,7 +207,7 @@ class LevelConverter:
 
 
 _AREA_FILE_LEVEL = re.compile(
-    r"zone_dict_area_([A-Za-z]+_\d+(?:\.\d+)?)(?:_\d+)?\.json$"
+    r"zone_dict_area_([A-Za-z]+_(?:\d+(?:\.\d+)?|PA))(?:_\d+)?\.json$"
 )
 
 

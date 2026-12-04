@@ -51,13 +51,19 @@ import pandas as pd
 
 from benchmark.results import _write_csv, discover_run_dirs
 from benchmark.runner import MANIFEST_FILENAME
+from optimization.levels import NAMED_LEVELS
 
 LOG_DIRNAME = "solver_logs"
 
 _FILENAME = re.compile(r"^solver_(?P<index>\d+)_(?P<rest>.+)\.(?:log|jsonl)$")
 # Units may contain underscores (attendance_area), so the level is the longest
-# prefix that still ends in ``_<depth>``.
-_LEVEL_AND_SOLVER = re.compile(r"^(?P<level>.+_\d+(?:\.\d+)?)_(?P<solver>.+)$")
+# prefix that still ends in ``_<depth>`` or a named level's token (``_PA``).
+_NAMED_DEPTHS = "|".join(
+    sorted({re.escape(token) for tokens in NAMED_LEVELS.values() for token in tokens})
+)
+_LEVEL_AND_SOLVER = re.compile(
+    rf"^(?P<level>.+_(?:\d+(?:\.\d+)?|{_NAMED_DEPTHS}))_(?P<solver>.+)$"
+)
 
 _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
 _GUROBI_FINAL = re.compile(

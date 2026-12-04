@@ -125,6 +125,9 @@ def test_area_file_level_reads_benchmark_names():
     assert conversion.area_file_level("/x/hint.json", "Block_2") == LevelSpec(
         "Block", 0
     )
+    assert conversion.area_file_level(
+        "/x/zone_dict_area_Block_PA.json", "BlockGroup_0"
+    ) == LevelSpec("Block", 0)
     # A retired fractional level still names its unit.
     assert conversion.area_file_level(
         "/x/zone_dict_area_Block_0.5.json", "BlockGroup_0"

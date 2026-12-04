@@ -749,6 +749,31 @@ files:
     root: data
     classification: public
     geography_vintage: "2020"
+  # The district demographers' planning areas (2026-11-17): 284 polygons
+  # subdividing the 2013 attendance areas. The crosswalks give every Census
+  # block of a vintage one planning area (blank where none touches it), built
+  # by analysis/data_prep/build_planning_area_crosswalk.py; the Block_PA
+  # optimization level reads them through geographies.<vintage>.planning_areas.
+  # See block_crosswalk/README.md beside them for the rules and the pa_id scheme.
+  planning_areas.2026_11_17:
+    path: shapefiles/planning_areas_2026-11-17/Planning_Areas.shp
+    root: data
+    companions:
+      - shapefiles/planning_areas_2026-11-17/Planning_Areas.dbf
+      - shapefiles/planning_areas_2026-11-17/Planning_Areas.shx
+      - shapefiles/planning_areas_2026-11-17/Planning_Areas.prj
+      - shapefiles/planning_areas_2026-11-17/Planning_Areas.cpg
+    classification: internal
+  planning_areas.2026_11_17.blocks.2010:
+    path: shapefiles/planning_areas_2026-11-17/block_crosswalk/block_planning_area_2010.csv
+    root: data
+    classification: restricted
+    geography_vintage: "2010"
+  planning_areas.2026_11_17.blocks.2020:
+    path: shapefiles/planning_areas_2026-11-17/block_crosswalk/block_planning_area_2020.csv
+    root: data
+    classification: restricted
+    geography_vintage: "2020"
   student_frl.updated_2526:
     path: Data/student_frl/updated_frl_blocks_2526.csv
     root: data
@@ -941,6 +966,7 @@ geographies:
     manual_edges:
       reviewed: bundled.manual_edges.reviewed
       additions: bundled.manual_edges.additions
+    planning_areas: planning_areas.2026_11_17.blocks.2010
   "2020":
     blocks: census.blocks.2020
     blockgroups: census.blockgroups.2020
@@ -951,6 +977,7 @@ geographies:
       blockgroup: census.adjacency.blockgroup.2020
       tract: census.adjacency.tract.2020
     manual_edges: bundled.manual_edges.2020
+    planning_areas: planning_areas.2026_11_17.blocks.2020
 
 student_frl_estimates:
   updated_2526: student_frl.updated_2526

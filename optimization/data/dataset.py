@@ -14,7 +14,13 @@ from typing import TYPE_CHECKING, Optional
 import networkx as nx
 
 from loaders import CacheStore
-from optimization.data import closer_neighbors, graph_builder, loaders, node_areas
+from optimization.data import (
+    closer_neighbors,
+    graph_builder,
+    loaders,
+    node_areas,
+    planning_areas,
+)
 from optimization.data.conversion import ATTENDANCE_AREA_HINT
 from optimization.data.loaders import IngestConfig
 from optimization.levels import LEVEL_NODE_TARGETS, LevelSpec
@@ -39,20 +45,27 @@ class Dataset:
             loaders.ADJACENCY_ROLE,
             loaders.MANUAL_EDGE_ROLE,
         ]
+        graph_parameters = {
+            "unit": self.ingest.unit,
+            "optimization_filters": self.ingest.filters,
+            "partition_policy": graph_builder.partition_cache_policy(
+                self.ingest.unit,
+                config.graph_weight_edges,
+                config.partition_area_weight,
+            ),
+        }
         self._graph_namespace = CacheStore(self.data).namespace(
             "graphs",
-            {
-                "unit": self.ingest.unit,
-                "optimization_filters": self.ingest.filters,
-                "partition_policy": graph_builder.partition_cache_policy(
-                    self.ingest.unit,
-                    config.graph_weight_edges,
-                    config.partition_area_weight,
-                ),
-            },
+            graph_parameters,
             schema_version=graph_builder.GRAPH_CACHE_SCHEMA_VERSION,
             roles=graph_roles,
         )
+        # Named levels (Block_PA) live in a namespace of their own whose key
+        # adds the membership file and its rules, so every existing level's key
+        # is unchanged. Resolved lazily: a scenario need not bind the file.
+        self._graph_parameters = graph_parameters
+        self._graph_roles = graph_roles
+        self._named_namespace = None
         self.graphs_dir = str(self._graph_namespace.version_dir)
         self.graph_cache_dir = str(self._graph_namespace.path)
         self._graphs: dict[str, nx.Graph] = {}
@@ -77,7 +90,7 @@ class Dataset:
         if key in self._graphs:
             return self._graphs[key]
 
-        G = self._graph_namespace.load_pickle(level.filename)
+        G = self._namespace_for(level).load_pickle(level.filename)
         if not isinstance(G, nx.Graph):
             G = self._generate(level)
             self._save(level, G)
@@ -85,10 +98,36 @@ class Dataset:
         self._graphs[key] = G
         return G
 
+    def _namespace_for(self, level: LevelSpec):
+        if not level.is_named:
+            return self._graph_namespace
+        if self._named_namespace is None:
+            if planning_areas.PLANNING_AREA_ROLE not in self.data.roles:
+                raise ValueError(
+                    f"Level {level.name} needs the {planning_areas.PLANNING_AREA_ROLE!r} "
+                    "source, which this scenario's geography vintage does not bind."
+                )
+            self._named_namespace = CacheStore(self.data).namespace(
+                "graphs",
+                {
+                    **self._graph_parameters,
+                    "planning_area_policy": planning_areas.partition_policy(),
+                },
+                schema_version=graph_builder.GRAPH_CACHE_SCHEMA_VERSION,
+                roles=[*self._graph_roles, planning_areas.PLANNING_AREA_ROLE],
+            )
+        return self._named_namespace
+
     def _generate(self, level: LevelSpec) -> nx.Graph:
         if level.is_base:
             return graph_builder.build_base_graph(
                 self.ingest, weight_edges=self.config.graph_weight_edges
+            )
+        if level.is_named:
+            return planning_areas.build_planning_area_graph(
+                self.graph_for(level.parent()),
+                planning_areas.load_block_planning_areas(self.data),
+                self.ingest.program_population,
             )
         targets = LEVEL_NODE_TARGETS.get(level.unit, {})
         if level.depth not in targets:
@@ -137,10 +176,10 @@ class Dataset:
         return f"partition_{level.name}.json"
 
     def _save(self, level: LevelSpec, G: nx.Graph) -> None:
-        self._graph_namespace.save_pickle(level.filename, G)
+        self._namespace_for(level).save_pickle(level.filename, G)
 
     def _graph_path(self, level: LevelSpec) -> str:
-        return str(self._graph_namespace.payload_path(level.filename))
+        return str(self._namespace_for(level).payload_path(level.filename))
 
     def _graph_cache_namespace(self) -> str:
         """Return the content-addressed graph key for introspection."""

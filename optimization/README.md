@@ -301,7 +301,7 @@ independently.
   formulation: a non-centroid node may join a zone only if a strictly-closer
   neighbor does too. Same module validates contiguity and repairs assignments.
 - **Levels are data, not file edits.** A `LevelSpec` is `(unit, depth)`
-  (`"BlockGroup_0"`, `"Block_3"`). `Dataset` generates and caches whatever
+  (`"BlockGroup_0"`, `"Block_3"`, or a named depth such as `"Block_PA"`). `Dataset` generates and caches whatever
   graph a level needs; `LevelConverter` maps assignments between any two
   levels (across depth or unit).
 - **Nested graph hierarchy.** Level 0 contains the source census units. Every
@@ -310,6 +310,21 @@ independently.
   balancing the population selected by `program_population` with progressively
   relaxed imbalance. Requested sizes are upper targets because KaHIP may return
   fewer nonempty partitions.
+- **Planning-area level `Block_PA`.** A *named* level (`levels.NAMED_LEVELS`):
+  the district's planning areas, each approximated by whole Census blocks
+  (`data/planning_areas.py`), replayed onto `Block_0` rather than partitioned
+  by KaHIP, so its zonings are block zonings like every other Block level.
+  The block -> PA crosswalk is the scenario's `optimization.planning_areas`
+  source (`geographies.<vintage>.planning_areas`, built by
+  `analysis/data_prep/build_planning_area_crosswalk.py`). School blocks stay
+  singletons, island (`max_distance_exempt`) blocks stay apart from the
+  mainland, a block the crosswalk leaves blank takes its neighbours' majority
+  PA, and every connected piece of a PA is its own node, so every node is
+  contiguous. With the 2020 blocks that is 347 nodes: 58 schools and 289
+  pieces of the 276 PAs. It is cached in a graph namespace of its own whose key
+  adds the crosswalk's bytes and the rules' version, leaving the other levels'
+  keys unchanged. Use it as `levels: [Block_PA]` or as a pipeline step,
+  e.g. `Block_PA` then `Block_0`.
 - **Shared graph cache.** Parameter-specific graph namespaces are stored below
   `/soalnas/share/data/school_choice/Data/caches/graphs/v11` by default. The cache key
   includes scenario filters, exact source contents, and the partition policy.

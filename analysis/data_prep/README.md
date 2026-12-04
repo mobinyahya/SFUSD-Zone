@@ -125,3 +125,16 @@ those rules were reconciled against — the program counts, the market size, and
 the promotion counts program by program — so it reads the real transfer and
 carries the `real_data` marker. Deselect it with `-m "not real_data"` on a
 machine without the shared data root.
+
+# Planning-area block crosswalk
+
+`build_planning_area_crosswalk.py` assigns every 2010 and 2020 Census block to
+one of the district's 2026-11-17 planning areas (most pooled applicant records,
+else most area) and writes `shapefiles/planning_areas_2026-11-17/block_crosswalk/`,
+which the `Block_PA` optimization level reads. Its README there gives the rules,
+the `pa_id` scheme, and how well blocks fit. `test_build_planning_area_crosswalk.py`
+pins the rules on synthetic geometry.
+
+```bash
+uv run python analysis/data_prep/build_planning_area_crosswalk.py
+```

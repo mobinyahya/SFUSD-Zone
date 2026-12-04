@@ -220,6 +220,7 @@ geographies:
 | `adjacency.blockgroup` | Catalog ID | Yes | Block Group adjacency. |
 | `adjacency.tract` | Catalog ID | Yes | Tract adjacency. |
 | `manual_edges` | Source reference | Yes | One or more manual Block-edge YAML files. May be a catalog ID, direct object, list, or named map. |
+| `planning_areas` | Catalog ID | No | Block -> district planning-area crosswalk (`Block`, `pa_id`) the optimization `Block_PA` level reads, generated as `optimization.planning_areas`. Both vintages bind the 2026-11-17 planning areas. |
 
 All scalar source leaves except `manual_edges` reference catalog IDs from
 `files`. `adjacency` must contain exactly `block`, `blockgroup`, and `tract`.
@@ -875,7 +876,7 @@ Selectors generate these roles from the base registries:
 | Filter group | Generated roles |
 |---|---|
 | either | `<group>.capacity`, when `capacity_scenario` names a registered overlay file |
-| `optimization` | `optimization.students`, `optimization.census`, `optimization.crosswalk`, `optimization.adjacency`, `optimization.manual_edges`, and optional `optimization.geography.blockgroups` / `optimization.geography.tracts` |
+| `optimization` | `optimization.students`, `optimization.census`, `optimization.crosswalk`, `optimization.adjacency`, `optimization.manual_edges`, and optional `optimization.geography.blockgroups` / `optimization.geography.tracts` / `optimization.planning_areas` |
 | `assignment` | `assignment.students`, `assignment.programs`, optional `assignment.programs.catalog`, `assignment.schools`, `assignment.school_coordinates`, and available `assignment.geography.blocks`, `assignment.geography.blockgroups`, `assignment.geography.tracts`, `assignment.geography.crosswalk`, and, for each other vintage an assignment source declares, `assignment.geography.<vintage>.blocks` and `.crosswalk` |
 
 Source precedence, from lowest to highest, is:

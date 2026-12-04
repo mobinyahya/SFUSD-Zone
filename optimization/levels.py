@@ -14,11 +14,19 @@ The string form is ``"<unit>_<depth>"`` (e.g. ``"BlockGroup_0"``,
 names, which the legacy code scattered across modules and frequently
 hardcoded. Switching levels is now purely a matter of naming a different
 ``LevelSpec`` -- no manual file edits.
+
+A *named* level puts a token from ``NAMED_LEVELS`` in place of the integer
+depth. Its nodes are a fixed external membership over the unit's base graph,
+not a KaHIP coarsening of the level before it. ``Block_PA`` is the district's
+planning areas approximated by whole Census blocks
+(``optimization/data/planning_areas.py``). Its unit is still ``Block``, so
+its zonings stay keyed by Census block ids like every other Block level.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import total_ordering
 
 # Recognized base units. ``attendance_area`` is supported for parsing parity
 # with the legacy data. Census Block, BlockGroup, and Tract are active units.
@@ -32,21 +40,50 @@ LEVEL_NODE_TARGETS = {
     "Tract": {},
 }
 
+# Named levels, ``{unit: {token: description}}``. Each is built from its
+# unit's base graph (depth 0) by a fixed membership rather than by KaHIP.
+NAMED_LEVELS = {
+    "Block": {"PA": "district planning areas approximated by Census blocks"},
+}
 
-@dataclass(frozen=True, order=True)
+
+@total_ordering
+@dataclass(frozen=True)
 class LevelSpec:
-    """An immutable ``(unit, depth)`` granularity identifier."""
+    """An immutable ``(unit, depth)`` granularity identifier.
+
+    ``depth`` is a non-negative integer or a ``NAMED_LEVELS`` token.
+    """
 
     unit: str
-    depth: int
+    depth: int | str
 
     def __post_init__(self) -> None:
         if self.unit not in KNOWN_UNITS:
             raise ValueError(
                 f"Unknown unit {self.unit!r}; expected one of {KNOWN_UNITS}."
             )
-        if self.depth < 0:
+        if isinstance(self.depth, str):
+            if self.depth not in NAMED_LEVELS.get(self.unit, {}):
+                raise ValueError(
+                    f"Unknown named level {self.unit}_{self.depth}; {self.unit} "
+                    f"has {sorted(NAMED_LEVELS.get(self.unit, {}))}."
+                )
+        elif isinstance(self.depth, bool) or not isinstance(self.depth, int):
+            raise ValueError(f"depth must be an integer, got {self.depth!r}.")
+        elif self.depth < 0:
             raise ValueError(f"depth must be >= 0, got {self.depth}.")
+
+    def _sort_key(self) -> tuple:
+        # Integer depths in order, then named levels by token.
+        if self.is_named:
+            return (self.unit, 1, 0, self.depth)
+        return (self.unit, 0, self.depth, "")
+
+    def __lt__(self, other: object) -> bool:
+        if not isinstance(other, LevelSpec):
+            return NotImplemented
+        return self._sort_key() < other._sort_key()
 
     # ------------------------------------------------------------------ #
     # parsing / formatting
@@ -61,6 +98,8 @@ class LevelSpec:
         # Units may themselves contain underscores (attendance_area), so split
         # off only the trailing depth component.
         unit, _, depth = value.rpartition("_")
+        if unit and depth in NAMED_LEVELS.get(unit, {}):
+            return cls(unit=unit, depth=depth)
         if not unit or not depth.isdigit():
             raise ValueError(
                 f"Malformed level {value!r}; expected '<unit>_<depth>', "
@@ -85,11 +124,31 @@ class LevelSpec:
         """True if this is the finest (depth 0) graph for its unit."""
         return self.depth == 0
 
+    @property
+    def is_named(self) -> bool:
+        """True for a ``NAMED_LEVELS`` level such as ``Block_PA``."""
+        return isinstance(self.depth, str)
+
     def parent(self) -> "LevelSpec":
-        """The level this one is coarsened from: the next finer depth."""
+        """The level this one is built from.
+
+        The next finer depth, or the unit's base graph for a named level.
+        """
+        if self.is_named:
+            return LevelSpec(self.unit, 0)
         if self.is_base:
             raise ValueError("Base level has no parent level within its unit.")
         return LevelSpec(self.unit, self.depth - 1)
+
+
+def is_predefined(level: "str | LevelSpec") -> bool:
+    """Whether the hierarchy can build ``level``."""
+    level = LevelSpec.parse(level)
+    return (
+        level.is_base
+        or level.is_named
+        or level.depth in LEVEL_NODE_TARGETS.get(level.unit, {})
+    )
 
 
 def level_unit(value: "str | LevelSpec") -> str:

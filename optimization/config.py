@@ -19,7 +19,7 @@ import yaml
 
 from loaders import DataScenario, anchor_data_config, load_scenario
 from optimization.dw_options import DW_MASTER_METHODS, DW_OBJECTIVES
-from optimization.levels import LEVEL_NODE_TARGETS, LevelSpec
+from optimization.levels import LevelSpec, is_predefined
 from optimization.mid_options import (
     MID_PREFERENCE_SOURCES,
     normalize_complementary_slackness_slack,
@@ -482,12 +482,7 @@ class OptimizationConfig:
 
         self.unit
         specs = [LevelSpec.parse(level) for level in self.levels]
-        unsupported = [
-            level.name
-            for level in specs
-            if not level.is_base
-            and level.depth not in LEVEL_NODE_TARGETS.get(level.unit, {})
-        ]
+        unsupported = [level.name for level in specs if not is_predefined(level)]
         if unsupported:
             raise ValueError(
                 f"No predefined graph size for levels: {', '.join(unsupported)}."

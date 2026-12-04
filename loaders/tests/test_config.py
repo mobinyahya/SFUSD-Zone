@@ -702,6 +702,22 @@ def test_geography_vintage_selects_complete_2020_bundles():
         )
 
 
+@pytest.mark.parametrize("vintage", ["2010", "2020"])
+def test_geography_vintage_selects_its_planning_area_crosswalk(vintage):
+    scenario = load_scenario(
+        {
+            "scenario": "legacy",
+            "overrides": {"filters": {"optimization": {"geography_vintage": vintage}}},
+        },
+        environ={},
+    )
+
+    source = scenario.source("optimization.planning_areas")
+    assert source.catalog_id == f"planning_areas.2026_11_17.blocks.{vintage}"
+    assert source.geography_vintage == vintage
+    assert not any(role.startswith("assignment.planning") for role in scenario.roles)
+
+
 def test_named_frl_estimate_requires_matching_census_vintage():
     scenario = load_scenario(
         {
