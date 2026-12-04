@@ -2,12 +2,20 @@
 # (PlanningArea_0: 276 polygons, students placed by their own lat/lon), each
 # optimized once and then evaluated many ways.
 #
-# 12-04b reruns 12-04 with two changes: corner contacts are no longer
-# adjacent (graph cache v19; PAs touching at a point cannot join a zone), and
-# compactness frees every boundary PA, school PAs included
-# (keep_centroid_radius 0). In 12-04, 23 of 50 compactness stages were proven
-# infeasible: with only the ~88 non-school boundary PAs free, the +/-10% FRL
-# band could not be met.
+# 12-04b reruns 12-04 with four changes:
+#   - corner contacts are no longer adjacent (graph cache v19; PAs touching
+#     at a point cannot join a zone);
+#   - unassigned walks under the CP contiguity rule (recom_closer_contiguity):
+#     every PA needs a same-zone neighbour closer to its school, as
+#     compactness requires. In 12-04 ReCom only kept zones connected, so
+#     compactness had to repair 1-5 PAs per map, and on 23 of 50 maps the
+#     +/-10% bands left no room: proven infeasible. Now the ReCom map is
+#     itself a feasible compactness start;
+#   - max_distance is off: under that rule PA 49701 (school 497's area, which
+#     has no zone) reaches schools 490 and 638 only through PA 87201, whose
+#     centroid is beyond the auto distance (1.28 mi) from both;
+#   - compactness frees every boundary PA, school PAs included
+#     (keep_centroid_radius 0).
 #
 # Optimized for one market: the Nov 13 ideal baseline capacities, the
 # applied_or_enrolled population (Main Round market plus CBEDS enrollees), and
@@ -65,8 +73,8 @@ optimization_defaults:
     racial_dev: -1
     overage: 0.10
     shortage: 0.10
-    # auto is 1.2 x the farthest PA from its nearest school: 1.28 mi here.
-    max_distance: auto
+    # Off: see the header (auto, 1.28 mi, leaves PA 49701 no feasible zone).
+    max_distance: .inf
     boundary_prop: -1
     min_zone_residents: 20
 
@@ -99,6 +107,7 @@ tasks:
           recom_burst_length: 25
           recom_weights: hedge
           recom_tree_sampler: random_mst
+          recom_closer_contiguity: true
           hints: voronoi
       - name: compactness
         level: PlanningArea_0

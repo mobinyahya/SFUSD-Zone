@@ -76,6 +76,13 @@ class ReComSettings:
     learning_rate: float | None = None
     bandit_window: float = 160_000.0
     objective_weight: float = 0.0
+    # Hold zones to the CP/MIP contiguity rule instead of plain connectivity:
+    # every non-centroid node needs a same-zone neighbour strictly closer to
+    # its zone's school (the geometry relation), each node keeps to its
+    # distance candidates, and each centroid's ``centroid_neighbor_radius``
+    # neighbourhood is its own. Unsupported nodes are a violation row, so a
+    # feasible ReCom zoning is one the CP models accept.
+    closer_contiguity: bool = False
 
     def __post_init__(self) -> None:
         for name, choices in (
@@ -95,6 +102,8 @@ class ReComSettings:
             raise ValueError("recom_burst_length must be a non-negative integer.")
         if not isinstance(self.reject_infeasible, bool):
             raise ValueError("recom_reject_infeasible must be a boolean.")
+        if not isinstance(self.closer_contiguity, bool):
+            raise ValueError("recom_closer_contiguity must be a boolean.")
         positive = {
             "temperature": self.temperature,
             "bandit_window": self.bandit_window,

@@ -24,7 +24,11 @@ built before the solve is called reports its build time as
 
 Centroids set the number of zones and seed the Voronoi hint, but they and
 distance-derived candidates are not hard constraints here; explicit candidate
-and fixed assignments are.
+and fixed assignments are. ``recom_closer_contiguity`` walks the CP models'
+feasible set instead: distance candidates and each centroid's
+``centroid_neighbor_radius`` neighbourhood bind, and a ``closer_unsupported``
+row counts the nodes with no same-zone neighbour strictly closer to their
+zone's school, so a feasible zoning satisfies the CP contiguity rows.
 """
 
 from __future__ import annotations
@@ -86,6 +90,8 @@ class _ZoneStats:
     schools: float
     # Resident students (``ZoneProblem.residents``), for the resident floor.
     residents: float = 0.0
+    # Nodes with no same-zone closer neighbour (``recom_closer_contiguity``).
+    unsupported: int = 0
 
 
 @dataclass(frozen=True)
@@ -214,8 +220,15 @@ class _ReComContext:
     zone and a large one.
     """
 
-    def __init__(self, problem: ZoneProblem) -> None:
+    def __init__(
+        self,
+        problem: ZoneProblem,
+        *,
+        closer_contiguity: bool = False,
+        centroid_neighbor_radius: int = 0,
+    ) -> None:
         self.problem = problem
+        self.closer_contiguity = bool(closer_contiguity)
         self.nodes = tuple(problem.nodes)
         self.node_to_pos = {node: idx for idx, node in enumerate(self.nodes)}
         self.zone_count = problem.Z
@@ -290,7 +303,67 @@ class _ReComContext:
             if not zones:
                 raise ValueError(f"Node {node} has no explicit ReCom candidate zones.")
             allowed.append(zones)
+        self.centroid_pos = tuple(self.node_to_pos[c] for c in problem.centroids)
+        self._closer_cache: dict[tuple[int, int], tuple[int, ...]] = {}
+        if self.closer_contiguity:
+            allowed = self._closer_allowed(allowed, centroid_neighbor_radius)
         self.allowed = tuple(allowed)
+
+    def _closer_allowed(
+        self, allowed: list[frozenset[int]], radius: int
+    ) -> list[frozenset[int]]:
+        """The CP models' domains: distance candidates, owned neighbourhoods."""
+        from optimization.data.closer_neighbors import CLOSER_NEIGHBORS_GRAPH_KEY
+        from optimization.solvers.base import centroid_neighborhoods
+
+        problem = self.problem
+        self._relation = problem.G.graph.get(CLOSER_NEIGHBORS_GRAPH_KEY)
+        if self._relation is None:
+            raise ValueError(
+                "recom_closer_contiguity needs the graph's closer-neighbour relation."
+            )
+        self._school_ids = tuple(int(s) for s in problem.centroid_school_ids)
+        result = [
+            zones & frozenset(problem.candidate_zones(node))
+            for zones, node in zip(allowed, self.nodes, strict=True)
+        ]
+        for zone, members in centroid_neighborhoods(problem, radius).items():
+            for node in members:
+                pos = self.node_to_pos[node]
+                result[pos] = result[pos] & frozenset({zone})
+        for pos, zones in enumerate(result):
+            if not zones:
+                raise ValueError(
+                    f"Node {self.nodes[pos]} has no ReCom candidate zone under "
+                    "recom_closer_contiguity."
+                )
+        return result
+
+    def closer(self, pos: int, zone: int) -> tuple[int, ...]:
+        """Positions of ``pos``'s neighbours strictly closer to ``zone``'s school."""
+        key = (pos, zone)
+        found = self._closer_cache.get(key)
+        if found is None:
+            found = tuple(
+                sorted(
+                    self.node_to_pos[n]
+                    for n in self._relation[self.nodes[pos]][self._school_ids[zone]]
+                )
+            )
+            self._closer_cache[key] = found
+        return found
+
+    def unsupported(self, assignment: list[int], zone: int, nodes) -> int:
+        """How many of ``zone``'s nodes lack a same-zone closer neighbour."""
+        if not self.closer_contiguity:
+            return 0
+        centroid = self.centroid_pos[zone]
+        return sum(
+            1
+            for pos in nodes
+            if pos != centroid
+            and not any(assignment[u] == zone for u in self.closer(pos, zone))
+        )
 
     # The violation vector is the per-zone rows (balance, then school count)
     # summed over zones, followed by the cut-edge cap, which only exists for
@@ -301,6 +374,7 @@ class _ReComContext:
             len(self.balance_rows)
             + (2 if self.school_bounds else 0)
             + (self.resident_floor is not None)
+            + self.closer_contiguity
         )
 
     @property
@@ -339,6 +413,9 @@ class _ReComContext:
                 if floor_ > 0
                 else 0.0
             )
+        if self.closer_contiguity:
+            # 100 per unsupported node, never negative: only zero is feasible.
+            out.append(100.0 * stats.unsupported)
         return tuple(out)
 
     def row_students(self, stats: _ZoneStats) -> tuple[float, ...]:
@@ -346,7 +423,8 @@ class _ReComContext:
         rows = len(self.balance_rows)
         schools = (self.average_schools,) * (2 if self.school_bounds else 0)
         residents = () if self.resident_floor is None else (self.resident_floor,)
-        return (*stats.values[rows:], *schools, *residents)
+        closer = (1.0,) if self.closer_contiguity else ()
+        return (*stats.values[rows:], *schools, *residents, *closer)
 
     def cut_residual(self, cut_edges: int) -> float:
         return (cut_edges - self.cut_limit) / max(self.cut_limit, 1) * 100.0
@@ -385,6 +463,8 @@ class _ReComContext:
             labels += ["schools_lower", "schools_upper"]
         if self.resident_floor is not None:
             labels.append("residents_lower")
+        if self.closer_contiguity:
+            labels.append("closer_unsupported")
         if self.cut_limit is not None:
             labels.append("boundary")
         return tuple(labels)
@@ -394,6 +474,13 @@ class _ReComContext:
         for pos, zone in enumerate(assignment):
             zone_nodes[zone].add(pos)
         zone_stats = [self.stats(nodes) for nodes in zone_nodes]
+        if self.closer_contiguity:
+            zone_stats = [
+                replace(stats, unsupported=self.unsupported(assignment, zone, nodes))
+                for zone, (stats, nodes) in enumerate(
+                    zip(zone_stats, zone_nodes, strict=True)
+                )
+            ]
         boundary_pairs: dict[tuple[int, int], int] = {}
         boundary_costs: dict[tuple[int, int], int] = {}
         for edge_id, (u, v) in enumerate(self.edges):
@@ -740,6 +827,11 @@ class _ReComKernel:
         for idx in range(count - 1, 0, -1):
             crossing[parent[idx]] += crossing[idx]
             crossing_cost[parent[idx]] += crossing_cost[idx]
+        closer = (
+            self._closer_counts(zone_a, zone_b, preorder, local, parent, depth, up)
+            if context.closer_contiguity
+            else None
+        )
 
         pair = _zone_pair(zone_a, zone_b)
         base_cost = state.boundary_cost - state.boundary_costs.get(pair, 0)
@@ -800,10 +892,86 @@ class _ReComKernel:
                 total.residents - sub.residents,
             )
             if illegal_a[idx] == 0 and illegal_b[0] == illegal_b[idx]:
-                add(idx, True, sub, rest)
+                if closer is None:
+                    add(idx, True, sub, rest)
+                else:
+                    add(
+                        idx,
+                        True,
+                        replace(sub, unsupported=closer["in_a"][idx]),
+                        replace(rest, unsupported=closer["out_b"][idx]),
+                    )
             if illegal_b[idx] == 0 and illegal_a[0] == illegal_a[idx]:
-                add(idx, False, rest, sub)
+                if closer is None:
+                    add(idx, False, rest, sub)
+                else:
+                    add(
+                        idx,
+                        False,
+                        replace(rest, unsupported=closer["out_a"][idx]),
+                        replace(sub, unsupported=closer["in_b"][idx]),
+                    )
         return cuts
+
+    def _closer_counts(self, zone_a, zone_b, preorder, local, parent, depth, up):
+        """Unsupported nodes on each side of every cut, from subtree sums.
+
+        A cut at ``r`` gives the subtree ``S(r)`` one zone and the rest of the
+        union the other. Closer neighbours outside the union are in neither
+        zone, and nodes outside it keep their supports, so only the union
+        counts. For a node ``v``:
+
+        * ``v`` in ``S(r)`` is supported iff some support ``u`` is in ``S(r)``,
+          i.e. ``r`` is an ancestor of the deepest ``lca(v, u)``, ``w``.
+          It is unsupported for ``r`` on the path below ``w`` down to ``v``:
+          ``+1`` at ``v`` and ``-1`` at ``w``, summed over subtrees.
+        * ``v`` outside ``S(r)`` is unsupported iff every support is inside:
+          ``r`` an ancestor of ``L``, the lca of all supports, but not of
+          ``v``, i.e. on the path below ``m = lca(L, v)`` down to ``L``:
+          ``+1`` at ``L``, ``-1`` at ``m``. A node with no support in the
+          union is unsupported wherever it lands, except at its centroid.
+        """
+        context = self.context
+        count = len(preorder)
+        result = {}
+        for zone, tag in ((zone_a, "a"), (zone_b, "b")):
+            centroid = context.centroid_pos[zone]
+            inside = [0] * count
+            outside = [0] * count
+            alone = [0] * count
+            alone_total = 0
+            for i, pos in enumerate(preorder):
+                if pos == centroid:
+                    continue
+                supports = [local[u] for u in context.closer(pos, zone) if u in local]
+                if not supports:
+                    inside[i] += 1
+                    alone[i] += 1
+                    alone_total += 1
+                    continue
+                deepest, common = None, supports[0]
+                for u in supports:
+                    w = _lca(i, u, depth, up)
+                    if deepest is None or depth[w] > depth[deepest]:
+                        deepest = w
+                    common = _lca(common, u, depth, up)
+                if deepest != i:
+                    inside[i] += 1
+                    inside[deepest] -= 1
+                meet = _lca(common, i, depth, up)
+                if meet != common:
+                    outside[common] += 1
+                    outside[meet] -= 1
+            for idx in range(count - 1, 0, -1):
+                p = parent[idx]
+                inside[p] += inside[idx]
+                outside[p] += outside[idx]
+                alone[p] += alone[idx]
+            result[f"in_{tag}"] = inside
+            result[f"out_{tag}"] = [
+                outside[idx] + alone_total - alone[idx] for idx in range(count)
+            ]
+        return result
 
     def _check_deadline(self) -> None:
         if self.deadline is None:
@@ -994,6 +1162,9 @@ class ReComSolver(Solver):
             settings=replace(
                 PRESETS["chain"],
                 tree_sampler=ReComSettings.from_options(self.options).tree_sampler,
+                closer_contiguity=ReComSettings.from_options(
+                    self.options
+                ).closer_contiguity,
             ),
         )
 
@@ -1026,7 +1197,7 @@ class ReComSolver(Solver):
             raise ValueError("prepared_seconds must be finite and non-negative.")
         start = time.monotonic()
         try:
-            context, state, hint_metadata = self._initial_state(problem)
+            context, state, hint_metadata = self._initial_state(problem, settings)
         except _HintError as exc:
             return self._error_solution(problem, start, str(exc), exc.metadata)
         objective = objective_factory()
@@ -1204,9 +1375,16 @@ class ReComSolver(Solver):
     # -- setup ---------------------------------------------------------
 
     def _initial_state(
-        self, problem: ZoneProblem
+        self, problem: ZoneProblem, settings: ReComSettings | None = None
     ) -> tuple[_ReComContext, _State, dict[str, object]]:
-        context = _ReComContext(problem)
+        settings = settings or ReComSettings.from_options(self.options)
+        context = _ReComContext(
+            problem,
+            closer_contiguity=settings.closer_contiguity,
+            centroid_neighbor_radius=(
+                self._centroid_neighbor_radius() if settings.closer_contiguity else 0
+            ),
+        )
         if problem.hint is not None:
             hint, metadata = (
                 problem.hint,

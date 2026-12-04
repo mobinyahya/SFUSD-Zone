@@ -229,6 +229,7 @@ class OptimizationConfig:
     recom_learning_rate: float | None = _RECOM.learning_rate
     recom_bandit_window: float = _RECOM.bandit_window
     recom_objective_weight: float = _RECOM.objective_weight
+    recom_closer_contiguity: bool = _RECOM.closer_contiguity
     # capacity_match: the weights of an unassigned and a designated student.
     capacity_match_unassigned_weight: float = 1.0
     capacity_match_designated_weight: float = 1.0

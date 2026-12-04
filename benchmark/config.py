@@ -450,6 +450,13 @@ def optimization_config_hash(
         semantic.pop("boundary_domain_hops")
     if semantic.get("objective_weights") is None:
         semantic.pop("objective_weights", None)
+    # Off (plain connectivity) is what every ReCom run before it walked.
+    if semantic.get("recom_closer_contiguity") is False:
+        semantic.pop("recom_closer_contiguity")
+    for step in semantic.get("steps", []):
+        options = step.get("options") or {}
+        if options.get("recom_closer_contiguity") is False:
+            options.pop("recom_closer_contiguity")
     # The status-quo market, and the lottery settings only a matching_policy
     # market reads, keep the task ids of runs from before they existed.
     if semantic.get("matching_policy") is None:
