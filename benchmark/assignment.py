@@ -467,6 +467,7 @@ def zone_building_blocks(unit: str) -> str:
             "BlockGroup": "block_group",
             "Block": "block",
             "Tract": "tract",
+            "PlanningArea": "planning_area",
             "attendance_area": "attendance_area",
         }[unit]
     except KeyError as exc:

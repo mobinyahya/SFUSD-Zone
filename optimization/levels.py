@@ -4,7 +4,8 @@ A *level* identifies a geographic granularity in the hierarchy. It is the pair
 ``(unit, depth)``:
 
 * ``unit``  -- the base geographic unit: ``"Block"``, ``"BlockGroup"``,
-  ``"Tract"``, or ``"attendance_area"``.
+  ``"Tract"``, ``"PlanningArea"`` (the district's planning areas, see
+  ``loaders.planning_areas``), or ``"attendance_area"``.
 * ``depth`` -- the aggregation depth, where ``0`` is the finest (one node per
   unit) and larger numbers are coarser aggregated graphs, each coarsened from
   the one before it.
@@ -21,8 +22,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # Recognized base units. ``attendance_area`` is supported for parsing parity
-# with the legacy data. Census Block, BlockGroup, and Tract are active units.
-KNOWN_UNITS = ("BlockGroup", "Block", "Tract", "attendance_area")
+# with the legacy data. Census Block, BlockGroup, and Tract and the district's
+# PlanningArea are active units.
+KNOWN_UNITS = ("BlockGroup", "Block", "Tract", "PlanningArea", "attendance_area")
 
 # Requested graph sizes include school nodes, which remain singleton vertices.
 # KaHIP may return fewer nonempty partitions, so these are upper targets.
@@ -30,6 +32,10 @@ LEVEL_NODE_TARGETS = {
     "Block": {1: 3000, 2: 1200, 3: 579, 4: 250},
     "BlockGroup": {1: 250, 2: 125},
     "Tract": {},
+    # 276 planning areas are already about as coarse as Block_4 and
+    # BlockGroup_1 (250 nodes), and the district draws its lines on them, so
+    # they are only solved whole.
+    "PlanningArea": {},
 }
 
 

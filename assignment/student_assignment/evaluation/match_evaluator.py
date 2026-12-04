@@ -131,6 +131,7 @@ class MatchEvaluator:
         "block": ("Block", "census_block"),
         "block_group": ("BlockGroup", "census_blockgroup"),
         "tract": ("Tract", "census_tract"),
+        "planning_area": ("PlanningArea", "planning_area"),
     }
     ZONE_REPORT_GROUPS = ["config_name", "zone_id", "attendance_school_ids"]
 

@@ -36,9 +36,11 @@ class Dataset:
             loaders.SCHOOL_ROLE,
             *loaders.capacity_source_roles(self.ingest),
             *loaders.census_geometry_roles(self.data, self.ingest.unit),
-            loaders.ADJACENCY_ROLE,
-            loaders.MANUAL_EDGE_ROLE,
+            loaders.adjacency_role(self.ingest.unit),
         ]
+        if self.ingest.unit != loaders.PLANNING_AREA_UNIT:
+            # Manual edges are Census Block edges; planning areas need none.
+            graph_roles.append(loaders.MANUAL_EDGE_ROLE)
         self._graph_namespace = CacheStore(self.data).namespace(
             "graphs",
             {

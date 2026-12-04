@@ -43,6 +43,7 @@ ASSIGNMENT_OPTIONAL_IMMUTABLE_SOURCE_ROLES = (
     "assignment.programs.catalog",
     "assignment.geography.blockgroups",
     "assignment.geography.tracts",
+    "assignment.geography.planning_areas",
 )
 #: Zone building blocks whose zone files list Census GEOIDs, compared against
 #: the students' IDs in the selected vintage.

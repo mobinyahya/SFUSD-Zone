@@ -87,11 +87,17 @@ class Zones:
                     **CW2AA,
                 },  # adding citywide schools (is this needed? Possibly for zone files that include citywide schools)
             )
-        elif self.config["zone-building-blocks"] in {"block_group", "block", "tract"}:
+        elif self.config["zone-building-blocks"] in {
+            "block_group",
+            "block",
+            "tract",
+            "planning_area",
+        }:
             building_block = {
                 "block_group": "BlockGroup",
                 "block": "Block",
                 "tract": "Tract",
+                "planning_area": "PlanningArea",
             }[self.config["zone-building-blocks"]]
             area2school_id = defaultdict(
                 list,
@@ -108,7 +114,7 @@ class Zones:
         else:
             raise ValueError(
                 f"Unrecognized zone building block '{self.config['zone-building-blocks']}'. Please use 'attendance_area', "
-                f"'block_group', 'block', 'tract', or 'home_based'. "
+                f"'block_group', 'block', 'tract', 'planning_area', or 'home_based'. "
             )
 
     def _create_zone(self, zone_file: str, concept: int = None) -> tuple[dict, list]:
@@ -264,6 +270,7 @@ class Zones:
             "block_group",
             "block",
             "tract",
+            "planning_area",
         ]:
             warnings.warn(
                 "Using AA keys for LP or citywide schools with "
@@ -337,6 +344,7 @@ class Zones:
         block: int,
         studentno: int,
         tract: int | None = None,
+        planning_area: int | None = None,
     ):
         """Get a num_programs length indicator vector for an area indicating program eligibility.
 
@@ -348,6 +356,9 @@ class Zones:
             block_group (int): a census block group id
             block (int): a census block id
             studentno (int): the student number the eligibility is for
+            tract (int): a census tract id, read under ``tract`` zones
+            planning_area (int): a planning-area id, read under
+                ``planning_area`` zones
 
         Returns:
             a binary np.ndarray with program eligibility for the area
@@ -375,6 +386,7 @@ class Zones:
             "block_group": block_group,
             "block": block,
             "tract": tract,
+            "planning_area": planning_area,
         }[self.config["zone-building-blocks"]]
         try:
             return self.area2progs_vec[int(area)]
@@ -475,6 +487,7 @@ class Zones:
             "block_group",
             "block",
             "tract",
+            "planning_area",
         ]:
             self.zones_set = True
 
@@ -578,6 +591,13 @@ class Zones:
                 for studentno, area in _column_items(student_data, "census_tract")
                 if pd.notna(area)
             }
+        elif self.config["zone-building-blocks"] == "planning_area":
+            # A student outside every planning area belongs to no zone.
+            return {
+                studentno: self.area2zone[area]
+                for studentno, area in _column_items(student_data, "planning_area")
+                if pd.notna(area)
+            }
 
     def get_program_idx_to_zone_dict(self) -> dict:
         """Create a dictionary mapping program indices to zone_ids.
@@ -613,18 +633,23 @@ class Zones:
         data = self.students.student_data
         # Column values exactly as ``row.<column>`` gave them, without a row
         # Series per student.
-        tracts = (
-            _column_values(data, "census_tract")
-            if self.config["zone-building-blocks"] == "tract"
-            and "census_tract" in data.columns
+        # Only the zones' own unit beyond these three is read: a tract or a
+        # planning area.
+        extra = {"tract": "census_tract", "planning_area": "planning_area"}.get(
+            self.config["zone-building-blocks"]
+        )
+        extras = (
+            _column_values(data, extra)
+            if extra is not None and extra in data.columns
             else [None] * len(data)
         )
-        for studentno, attendance_area, blockgroup, block, tract in zip(
+        extra_name = self.config["zone-building-blocks"]
+        for studentno, attendance_area, blockgroup, block, area in zip(
             data.index,
             _column_values(data, "idschoolattendance"),
             _column_values(data, "census_blockgroup"),
             _column_values(data, "census_block"),
-            tracts,
+            extras,
             strict=True,
         ):
             self._zone_priority_matrix[self.students.studentno2idx[studentno], :] = (
@@ -633,7 +658,7 @@ class Zones:
                     blockgroup,
                     block,
                     studentno,
-                    **({"tract": tract} if tract is not None else {}),
+                    **({extra_name: area} if area is not None else {}),
                 )
             )
         return self._zone_priority_matrix

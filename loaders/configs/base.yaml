@@ -749,6 +749,20 @@ files:
     root: data
     classification: public
     geography_vintage: "2020"
+  # SFUSD's planning areas (2026-11-17), built from the district's
+  # Planning_Areas.shp by analysis/data_prep/build_planning_area_unit.py:
+  # 276 polygons after merging 8 digitizing slivers, one id per polygon
+  # (School_Cod * 100 + k). Not Census geography, so they declare no vintage;
+  # students and schools are placed in them by their own coordinates. See the
+  # README next to the files.
+  planning_areas.2026_11_17:
+    path: shapefiles/planning_areas_2026-11-17/unit/planning_areas.gpkg
+    root: data
+    classification: internal
+  planning_areas.adjacency.2026_11_17:
+    path: shapefiles/planning_areas_2026-11-17/unit/adjacency_matrix_planning_area.csv
+    root: data
+    classification: internal
   student_frl.updated_2526:
     path: Data/student_frl/updated_frl_blocks_2526.csv
     root: data
@@ -941,6 +955,9 @@ geographies:
     manual_edges:
       reviewed: bundled.manual_edges.reviewed
       additions: bundled.manual_edges.additions
+    # Vintage-independent: both bundles name the same planning areas.
+    planning_areas: planning_areas.2026_11_17
+    planning_area_adjacency: planning_areas.adjacency.2026_11_17
   "2020":
     blocks: census.blocks.2020
     blockgroups: census.blockgroups.2020
@@ -951,6 +968,8 @@ geographies:
       blockgroup: census.adjacency.blockgroup.2020
       tract: census.adjacency.tract.2020
     manual_edges: bundled.manual_edges.2020
+    planning_areas: planning_areas.2026_11_17
+    planning_area_adjacency: planning_areas.adjacency.2026_11_17
 
 student_frl_estimates:
   updated_2526: student_frl.updated_2526

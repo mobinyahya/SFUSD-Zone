@@ -8,10 +8,12 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 from loaders import (
+    PLANNING_AREA_UNIT,
     CacheStore,
     DataScenario,
     load_census_geometry,
     load_geography_crosswalk,
+    load_planning_area_geometry,
     load_school_records,
 )
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -287,22 +289,21 @@ def build_heatmap_geometry(
         "block_group": "BlockGroup",
         "tract": "Tract",
     }
-    if building_block not in census_units:
+    if building_block not in {*census_units, "planning_area"}:
         raise ValueError(f"Unsupported heatmap building block {building_block!r}.")
     if not zone_file:
         raise ValueError(f"{building_block} heatmaps require a zone file.")
 
-    unit = census_units[building_block]
     plan = _zone_plan(zone_file)
-    geometry = load_census_geometry(scenario, "assignment", "Block")
-    geometry = geometry.loc[
-        ~geometry["Block"].isin(EXCLUDED_OPTIMIZATION_BLOCKS)
-    ].copy()
-    if unit != "Block":
-        crosswalk = load_geography_crosswalk(scenario, "assignment")
-        geometry = geometry.merge(
-            crosswalk[["Block", unit]], on="Block", validate="one_to_one"
-        )
+    if building_block == "planning_area":
+        # The district's own polygons, not a union of Census Blocks.
+        geometry = load_planning_area_geometry(scenario, "assignment")[
+            [PLANNING_AREA_UNIT, "geometry"]
+        ]
+        unit = PLANNING_AREA_UNIT
+    else:
+        unit = census_units[building_block]
+        geometry = _census_unit_geometry(scenario, unit)
     geometry = geometry.rename(columns={unit: "area_id"})
     geometry = geometry.merge(plan, on="area_id", how="inner", validate="many_to_one")
     missing_zones = sorted(set(plan["zone_id"]) - set(geometry["zone_id"]))
@@ -312,6 +313,20 @@ def build_heatmap_geometry(
         )
     geometry["area_ids"] = geometry["area_id"].map(lambda value: (int(value),))
     return _dissolve_zones(geometry)
+
+
+def _census_unit_geometry(scenario: DataScenario, unit: str) -> gpd.GeoDataFrame:
+    """Optimization Blocks, labelled with their ``unit`` (Block, BlockGroup, Tract)."""
+    geometry = load_census_geometry(scenario, "assignment", "Block")
+    geometry = geometry.loc[
+        ~geometry["Block"].isin(EXCLUDED_OPTIMIZATION_BLOCKS)
+    ].copy()
+    if unit != "Block":
+        crosswalk = load_geography_crosswalk(scenario, "assignment")
+        geometry = geometry.merge(
+            crosswalk[["Block", unit]], on="Block", validate="one_to_one"
+        )
+    return geometry
 
 
 def attach_heatmap_metrics(

@@ -61,6 +61,7 @@ def build_base_graph(cfg: IngestConfig, *, weight_edges: bool = False) -> nx.Gra
     distance_dict = loaders.load_distance_dict(cfg, area2idx)
     neighbors = loaders.load_neighbors(cfg, area2idx)
 
+    exempt = loaders.max_distance_exempt_areas(cfg, area2idx)
     population_attr = population_attribute(cfg.program_population)
     total_students = 0.0
     total_frl = 0.0
@@ -80,8 +81,7 @@ def build_base_graph(cfg: IngestConfig, *, weight_edges: bool = False) -> nx.Gra
             "school_ids": list(row["school_ids"]),
             "lat": float(row["Lat"]),
             "lon": float(row["Lon"]),
-            "max_distance_exempt": cfg.unit == "Block"
-            and loaders.is_max_distance_exempt_block(row[cfg.unit]),
+            "max_distance_exempt": int(row[cfg.unit]) in exempt,
         }
         for eth in AREA_ETHNICITIES:
             attrs[eth] = float(row[eth])
@@ -263,7 +263,7 @@ def partition_cache_policy(
         },
     }
     if weight_edges:
-        policy["edge_weighting"] = edge_weights.weighting_policy()
+        policy["edge_weighting"] = edge_weights.weighting_policy(unit)
     return policy
 
 

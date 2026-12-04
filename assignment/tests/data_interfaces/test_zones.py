@@ -606,3 +606,52 @@ def test_student_with_no_zoned_attendance_area_keeps_citywide_programs(tmp_path,
     # Without restrict-zone nothing is spread, so the student holds nothing.
     zones.set_area_id2prog_list_dict(remaining_programs_citywide=False)
     np.testing.assert_array_equal(zones.programs_for_area_id(area, 0, 0, 1), [0, 0, 0])
+
+
+def test_planning_area_zones_read_each_students_planning_area(tmp_path):
+    # Schools 101 and 102 sit in planning areas 10101 and 10201; zone 0 holds
+    # 10101 and 10102, zone 1 holds 10201. Students are zoned by their own
+    # planning_area, never their attendance area or Census Block.
+    zone_file = tmp_path / "pa_zones.csv"
+    zone_file.write_text("10101,10102\n10201\n")
+    schools = pd.DataFrame(
+        {"attendance_area": [101, 102], "PlanningArea": [10101, 10201]},
+        index=pd.Index([101, 102], name="school_id"),
+    )
+    programs = Programs(
+        pd.DataFrame(
+            {
+                "programno": [1, 2],
+                "program_id": [f"{s}{PROGRAM_PREFIX}" for s in (101, 102)],
+            }
+        )
+    )
+    student_data = pd.DataFrame(
+        {
+            "idschoolattendance": [102, 101, 101],
+            "census_blockgroup": [1, 1, 1],
+            "census_block": [11, 11, 11],
+            "planning_area": [10102, 10201, np.nan],
+        },
+        index=pd.Index([7, 8, 9], name="studentno"),
+    )
+    students = SimpleNamespace(
+        student_data=student_data,
+        n=3,
+        studentno2idx={7: 0, 8: 1, 9: 2},
+    )
+    zones = Zones(
+        {"zone-building-blocks": "planning_area"},
+        schools,
+        programs,
+        students,
+        grade=GRADE,
+    )
+    zones.set_zone(zone_file)
+    zones.set_area_id2prog_list_dict()
+
+    assert zones.zones_set
+    assert zones.get_studentno_to_zone_dict(student_data) == {7: 0, 8: 1}
+    np.testing.assert_array_equal(
+        zones.zone_priority_matrix, [[1, 0], [0, 1], [0, 0]]
+    )

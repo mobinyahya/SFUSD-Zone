@@ -218,6 +218,7 @@ The default `data` root currently contains these source families:
 | `Data/capacity_management/` | Current capacity files |
 | `Data/Tie-breakers/` | CTIP/tie-breaker arrays |
 | `shapefiles/` | Census Block geometry and required Shapefile companions |
+| `shapefiles/planning_areas_2026-11-17/` | The district's planning-area shapefile; `unit/` holds the derived `PlanningArea` layer and adjacency (`analysis/data_prep/build_planning_area_unit.py`, README there) |
 | `Census/2020/` | Official 2020 TIGER/Line Block, Block Group, and Tract layers, source ZIPs/metadata, crosswalk, and adjacency CSVs |
 | `Zones/Optimization/` | 2010 Block crosswalk and Block/BlockGroup/Tract adjacency source CSVs |
 | `simulation-files/choice-model/` | Utility estimate CSV/NumPy inputs |

@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from loaders.config import DataScenario, ResolvedSource
+from loaders.planning_areas import PLANNING_AREA_UNIT, load_planning_area_geometry
 from loaders.table_cache import TableKey, cached_table
 from loaders.tables import read_csv
 
@@ -245,6 +246,22 @@ def load_census_geometry(
         key,
         lambda: _build_census_geometry(scenario, group, unit, vintage, role),
     )
+
+
+def load_unit_geometry(
+    scenario: DataScenario,
+    group: str,
+    unit: str,
+    vintage: str | None = None,
+) -> gpd.GeoDataFrame:
+    """One base unit's polygons, as ``[unit, "geometry"]`` rows.
+
+    A Census unit is :func:`load_census_geometry`; ``PlanningArea`` is the
+    district's planning-area layer, which has no vintage.
+    """
+    if unit == PLANNING_AREA_UNIT:
+        return load_planning_area_geometry(scenario, group)[[unit, "geometry"]]
+    return load_census_geometry(scenario, group, unit, vintage)
 
 
 def _build_census_geometry(
@@ -533,6 +550,7 @@ __all__ = [
     "in_geoid_set",
     "load_census_geometry",
     "load_geography_crosswalk",
+    "load_unit_geometry",
     "match_points_to_census",
     "normalize_census_geography",
     "require_geography_vintage",

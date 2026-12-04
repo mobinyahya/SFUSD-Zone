@@ -93,6 +93,7 @@ STUDENT_AREA_COLUMNS = (
     "census_block",
     "census_blockgroup",
     "census_tract",
+    "planning_area",
     "attendance_area",
 )
 
@@ -322,8 +323,9 @@ _CONSUMER_WHITELIST: dict[str, dict[str, tuple[str, Callable]]] = {
         ),
         "ctip-options": (f"entries of {list(_CTIP_OPTIONS)}", _ctip_options(single=False)),
         "zone-building-blocks": (
-            "absent, 'attendance_area', 'block', 'block_group' or 'tract'",
-            _one_of("attendance_area", "block", "block_group", "tract"),
+            "absent, 'attendance_area', 'block', 'block_group', 'tract' or "
+            "'planning_area'",
+            _one_of("attendance_area", "block", "block_group", "tract", "planning_area"),
         ),
         "overscribe_aa": ("any (after the DA, on the same lists)", _always),
         "aa_boost": ("a number", _number),

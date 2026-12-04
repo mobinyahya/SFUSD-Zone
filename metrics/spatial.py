@@ -21,6 +21,10 @@ except ImportError:  # pragma: no cover - older shapely fallback
 
 
 PROJECTED_CRS = "EPSG:32610"  # San Francisco is in UTM zone 10N.
+#: Units whose lines no Block_0 graph reproduces: their metrics are computed on
+#: the solution's own graph and geometry instead. Planning areas do not nest
+#: in Census Blocks, so a Block_0 projection would move ~0.6% of students.
+NATIVE_METRIC_UNITS = frozenset({"PlanningArea"})
 
 
 @dataclass(frozen=True)
@@ -52,7 +56,9 @@ def compute_spatial_metrics(
     """Compute cut-edge and compactness metrics for one solution stage.
 
     Cut edges, Reock, and Polsby-Popper are computed after converting the
-    solution to ``Block_0``.
+    solution to ``Block_0``, except for a :data:`NATIVE_METRIC_UNITS` unit,
+    whose metrics are on its own graph (so its cut edges count its own edges
+    and are not comparable to a Block run's).
     """
 
     config = config if config is not None else {}
@@ -92,7 +98,7 @@ def compute_spatial_metrics(
         config,
         graph=block_G,
         assignment=block_assignment,
-        level=LevelSpec("Block", 0),
+        level=_metric_level(solution),
     )
     return SpatialMetrics(
         cut_edges=cut_edges,
@@ -106,6 +112,13 @@ def compute_spatial_metrics(
     )
 
 
+def _metric_level(solution: ZoneSolution) -> LevelSpec:
+    """The level spatial metrics are computed on: Block_0, or the native one."""
+    if solution.level.unit in NATIVE_METRIC_UNITS:
+        return solution.level
+    return LevelSpec("Block", 0)
+
+
 def _block0_graph(
     solution: ZoneSolution,
     config: Mapping[str, Any] | OptimizationConfig,
@@ -114,7 +127,9 @@ def _block0_graph(
     if injected is not None:
         return injected
 
-    if solution.level.unit == "Block" and solution.level.depth == 0:
+    if solution.level.unit in NATIVE_METRIC_UNITS or (
+        solution.level.unit == "Block" and solution.level.depth == 0
+    ):
         return solution.problem.G
 
     source_config = _optimization_config_for_solution(solution, config)
@@ -127,10 +142,9 @@ def _assignment_on_block0(
     block_G,
     config: Mapping[str, Any] | OptimizationConfig,
 ) -> dict[int, int]:
-    if (
-        solution.problem.G is block_G
-        and solution.level.unit == "Block"
-        and solution.level.depth == 0
+    if solution.problem.G is block_G and (
+        solution.level.unit in NATIVE_METRIC_UNITS
+        or (solution.level.unit == "Block" and solution.level.depth == 0)
     ):
         return dict(solution.assignment)
     data = None

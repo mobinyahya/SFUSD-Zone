@@ -145,12 +145,19 @@ The optimization uses NetworkX undirected graphs. Nodes are geographic areas and
 - **BlockGroup_1** - Up to 250 nodes, built from BlockGroup_0
 - **BlockGroup_2** - Up to 125 nodes, built from BlockGroup_1
 - **Tract_0** - Direct Census Tract units
+- **PlanningArea_0** - The district's 276 planning areas (2026-11-17), each
+  inside one 2013 attendance area, with no coarser depths. Students and
+  schools are placed in them by their own lat/lon, not through Census Blocks,
+  so the unit works under either `geography_vintage`; ids are
+  `School_Cod * 100 + k`. Spatial metrics stay on this graph (no Block_0
+  projection), so its cut edges are not comparable to Block runs'. Matching
+  uses `zone-building-blocks: planning_area`. See `loaders/README.md`.
 
 ### Node Attributes
 
 ```python
 {
-    'area_id': int,              # Census GEOID for the selected unit
+    'area_id': int,              # Census GEOID (or planning-area id) for the selected unit
     'ge_students': float,        # General education students (count)
     'ge_capacity': float,        # GE school seats
     'all_prog_students': float,  # All program students
