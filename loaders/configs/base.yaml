@@ -749,21 +749,25 @@ files:
     root: data
     classification: public
     geography_vintage: "2020"
-  # The district demographers' planning areas (2026-11-17): 284 polygons
-  # subdividing the 2013 attendance areas. The crosswalks give every Census
-  # block of a vintage one planning area (blank where none touches it), built
-  # by analysis/data_prep/build_planning_area_crosswalk.py; the Block_PA
-  # optimization level reads them through geographies.<vintage>.planning_areas.
-  # See block_crosswalk/README.md beside them for the rules and the pa_id scheme.
+  # SFUSD's planning areas (2026-11-17), built from the district's
+  # Planning_Areas.shp by analysis/data_prep/build_planning_area_unit.py:
+  # 276 polygons after merging 8 digitizing slivers, one id per polygon
+  # (School_Cod * 100 + k). Not Census geography, so they declare no vintage;
+  # students and schools are placed in them by their own coordinates. See the
+  # README next to the files.
   planning_areas.2026_11_17:
-    path: shapefiles/planning_areas_2026-11-17/Planning_Areas.shp
+    path: shapefiles/planning_areas_2026-11-17/unit/planning_areas.gpkg
     root: data
-    companions:
-      - shapefiles/planning_areas_2026-11-17/Planning_Areas.dbf
-      - shapefiles/planning_areas_2026-11-17/Planning_Areas.shx
-      - shapefiles/planning_areas_2026-11-17/Planning_Areas.prj
-      - shapefiles/planning_areas_2026-11-17/Planning_Areas.cpg
     classification: internal
+  planning_areas.adjacency.2026_11_17:
+    path: shapefiles/planning_areas_2026-11-17/unit/adjacency_matrix_planning_area.csv
+    root: data
+    classification: internal
+  # The same planning areas approximated by whole Census blocks, one crosswalk
+  # per vintage (same ids as above), built from planning_areas.gpkg by
+  # analysis/data_prep/build_planning_area_crosswalk.py. The Block_PA level
+  # reads them through geographies.<vintage>.planning_area_blocks. Restricted:
+  # they carry per-block student counts. See block_crosswalk/README.md.
   planning_areas.2026_11_17.blocks.2010:
     path: shapefiles/planning_areas_2026-11-17/block_crosswalk/block_planning_area_2010.csv
     root: data
@@ -966,7 +970,10 @@ geographies:
     manual_edges:
       reviewed: bundled.manual_edges.reviewed
       additions: bundled.manual_edges.additions
-    planning_areas: planning_areas.2026_11_17.blocks.2010
+    # Vintage-independent: both bundles name the same planning areas.
+    planning_areas: planning_areas.2026_11_17
+    planning_area_adjacency: planning_areas.adjacency.2026_11_17
+    planning_area_blocks: planning_areas.2026_11_17.blocks.2010
   "2020":
     blocks: census.blocks.2020
     blockgroups: census.blockgroups.2020
@@ -977,7 +984,9 @@ geographies:
       blockgroup: census.adjacency.blockgroup.2020
       tract: census.adjacency.tract.2020
     manual_edges: bundled.manual_edges.2020
-    planning_areas: planning_areas.2026_11_17.blocks.2020
+    planning_areas: planning_areas.2026_11_17
+    planning_area_adjacency: planning_areas.adjacency.2026_11_17
+    planning_area_blocks: planning_areas.2026_11_17.blocks.2020
 
 student_frl_estimates:
   updated_2526: student_frl.updated_2526

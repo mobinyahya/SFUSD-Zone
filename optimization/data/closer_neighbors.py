@@ -94,7 +94,7 @@ class CloserNeighborArtifactStore:
         """Return the exact geometry relation for one graph variant."""
         level = LevelSpec.parse(level)
         graph_fingerprint = graph_geometry_fingerprint(G)
-        source_fingerprint = self._source_fingerprint()
+        source_fingerprint = self._source_fingerprint(level)
         fingerprint = hashlib.sha256(
             f"{graph_fingerprint}:{source_fingerprint}".encode("ascii")
         ).hexdigest()[:20]
@@ -158,14 +158,19 @@ class CloserNeighborArtifactStore:
             self.cache_dir / f"closer_neighbors_{level.name}" / f"{fingerprint}.pickle"
         )
 
-    def _source_fingerprint(self) -> str:
+    def _source_fingerprint(self, level: LevelSpec | None = None) -> str:
         roles = [loaders.SCHOOL_ROLE]
-        for role in (
+        geometry_roles = [
             loaders.CENSUS_ROLE,
             loaders.CROSSWALK_ROLE,
             "optimization.geography.blockgroups",
             "optimization.geography.tracts",
-        ):
+        ]
+        if level is not None and level.unit == loaders.PLANNING_AREA_UNIT:
+            # Only planning-area graphs read that layer; the Census variants
+            # keep the fingerprints they were cached under.
+            geometry_roles.append(loaders.PLANNING_AREA_ROLE)
+        for role in geometry_roles:
             try:
                 self.data.resolved(role)
             except KeyError:

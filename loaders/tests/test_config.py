@@ -712,7 +712,7 @@ def test_geography_vintage_selects_its_planning_area_crosswalk(vintage):
         environ={},
     )
 
-    source = scenario.source("optimization.planning_areas")
+    source = scenario.source("optimization.planning_area_blocks")
     assert source.catalog_id == f"planning_areas.2026_11_17.blocks.{vintage}"
     assert source.geography_vintage == vintage
     assert not any(role.startswith("assignment.planning") for role in scenario.roles)

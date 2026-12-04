@@ -7,10 +7,9 @@ from shapely.geometry import Point, box
 
 from analysis.data_prep.build_planning_area_crosswalk import (
     METRIC_CRS,
-    assign_pa_ids,
     block_pa_crosswalk,
-    drop_slivers,
     misplaced_students,
+    read_unit_planning_areas,
 )
 
 
@@ -38,33 +37,24 @@ def _row(crosswalk, block):
     return crosswalk.set_index("Block").loc[block]
 
 
-def test_pa_ids_number_each_school_north_to_south_then_west_to_east():
-    pas = _frame(
-        [
-            box(0, 0, 10, 10),  # school 7, south
-            box(0, 50, 10, 60),  # school 7, north
-            box(30, 0, 40, 10),  # school 7, south, east of the first
-            box(0, 0, 10, 10),  # school 3
-        ],
-        School_Cod=["7", "7", "7", "3"],
+def test_unit_planning_areas_keep_their_ids_and_school(tmp_path):
+    unit = gpd.GeoDataFrame(
+        {
+            "PlanningArea": [70102, 70101],
+            "School_Cod": [701, 701],
+            "source_rows": ["3", "1+250"],
+            "island": [False, False],
+        },
+        geometry=[box(0, 0, 10, 10), box(0, 50, 10, 60)],
+        crs=METRIC_CRS,
     )
-    out = assign_pa_ids(pas)
-    assert out[["pa_id", "source_fid"]].values.tolist() == [
-        [301, 3],
-        [701, 1],
-        [702, 0],
-        [703, 2],
-    ]
-    # Row order does not matter, only the geometry.
-    shuffled = assign_pa_ids(pas.iloc[[2, 0, 3, 1]])
-    assert shuffled["pa_id"].tolist() == out["pa_id"].tolist()
-    assert shuffled["source_fid"].tolist() == out["source_fid"].tolist()
-
-
-def test_slivers_are_dropped_by_area():
-    pas = _frame([box(0, 0, 100, 100), box(0, 0, 10, 10)], School_Cod=["1", "1"])
-    kept, dropped = drop_slivers(pas, max_area_m2=4000)
-    assert kept.index.tolist() == [0] and dropped == [1]
+    path = tmp_path / "planning_areas.gpkg"
+    unit.to_file(path, layer="planning_areas", driver="GPKG")
+    out = read_unit_planning_areas(path)
+    assert out["pa_id"].tolist() == [70101, 70102]
+    assert out["school_code"].tolist() == [701, 701]
+    assert out["source_rows"].tolist() == ["1+250", "3"]
+    assert out["rep_y"].iloc[0] > out["rep_y"].iloc[1]
 
 
 def test_block_goes_to_the_pa_with_most_students_even_against_area():

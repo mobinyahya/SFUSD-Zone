@@ -145,21 +145,29 @@ The optimization uses NetworkX undirected graphs. Nodes are geographic areas and
 - **BlockGroup_1** - Up to 250 nodes, built from BlockGroup_0
 - **BlockGroup_2** - Up to 125 nodes, built from BlockGroup_1
 - **Tract_0** - Direct Census Tract units
-- **Block_PA** - The district's planning areas (2026-11-17), each approximated
-  by whole Census blocks and replayed onto Block_0 (no KaHIP): 347 nodes on
+- **PlanningArea_0** - The district's 276 planning areas (2026-11-17), each
+  inside one 2013 attendance area, with no coarser depths. Students and
+  schools are placed in them by their own lat/lon, not through Census Blocks,
+  so the unit works under either `geography_vintage`; ids are
+  `School_Cod * 100 + k`. Spatial metrics stay on this graph (no Block_0
+  projection), so its cut edges are not comparable to Block runs'. Matching
+  uses `zone-building-blocks: planning_area`. See `loaders/README.md`.
+- **Block_PA** - The same planning areas (same ids), each approximated by
+  whole Census blocks and replayed onto Block_0 (no KaHIP): 347 nodes on
   2020 blocks, 58 school singletons plus 289 contiguous pieces of the 276 PAs.
-  A *named* level (`optimization/levels.py` `NAMED_LEVELS`; depth is the token
-  `PA`, its parent is Block_0). The crosswalk is the vintage's
-  `geographies.<vintage>.planning_areas` source (role
-  `optimization.planning_areas`); rules in `optimization/data/planning_areas.py`
-  and `analysis/data_prep/build_planning_area_crosswalk.py`. Its graph cache
+  Zonings stay block zonings. A *named* level (`optimization/levels.py`
+  `NAMED_LEVELS`; depth is the token `PA`, its parent is Block_0). The
+  crosswalk is the vintage's `geographies.<vintage>.planning_area_blocks`
+  source (role `optimization.planning_area_blocks`), built from the unit's
+  `planning_areas.gpkg`; rules in `optimization/data/planning_areas.py` and
+  `analysis/data_prep/build_planning_area_crosswalk.py`. Its graph cache
   namespace adds the crosswalk to the usual key, so no other level's key moved.
 
 ### Node Attributes
 
 ```python
 {
-    'area_id': int,              # Census GEOID for the selected unit
+    'area_id': int,              # Census GEOID (or planning-area id) for the selected unit
     'ge_students': float,        # General education students (count)
     'ge_capacity': float,        # GE school seats
     'all_prog_students': float,  # All program students

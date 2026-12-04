@@ -86,6 +86,8 @@ def student_area_column(problem: ZoneProblem) -> str:
         "Block": "census_block",
         "BlockGroup": "census_blockgroup",
         "Tract": "census_tract",
+        # Placed by the student's own coordinates (loaders.planning_areas).
+        "PlanningArea": "planning_area",
         "attendance_area": "attendance_area",
     }[problem.level.unit]
 

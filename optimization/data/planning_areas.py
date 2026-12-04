@@ -31,7 +31,7 @@ import networkx as nx
 
 from loaders.tables import read_csv_source
 
-PLANNING_AREA_ROLE = "optimization.planning_areas"
+PLANNING_AREA_ROLE = "optimization.planning_area_blocks"
 #: Node attribute carrying a node's planning area (``None`` if it has none).
 PLANNING_AREA_ATTR = "planning_area"
 #: Version of the rules above; part of the graph cache key.

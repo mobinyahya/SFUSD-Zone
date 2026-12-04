@@ -37,9 +37,16 @@ from loaders import (
     GEOGRAPHY_UNITS,
     apply_student_frl_estimate,
     filter_outside_district_students,
-    load_census_geometry,
     load_scenario,
+    load_unit_geometry,
     normalize_census_geography,
+)
+from loaders.planning_areas import (
+    PLANNING_AREA_ADJACENCY_ROLE,
+    PLANNING_AREA_UNIT,
+    add_planning_areas,
+    load_planning_area_geometry,
+    planning_area_role,
 )
 from loaders.edge_overrides import load_block_edge_overrides
 from loaders.tables import (
@@ -90,8 +97,19 @@ MANUAL_EDGE_ROLE = "optimization.manual_edges"
 _ACADEMIC_YEAR = re.compile(r"(?<!\d)(\d{2})(\d{2})(?!\d)")
 
 
+#: Every base unit ingestion builds a graph from.
+INGEST_UNITS = (*GEOGRAPHY_UNITS, PLANNING_AREA_UNIT)
+#: The optimization group's planning-area layer (``loaders.planning_areas``).
+PLANNING_AREA_ROLE = planning_area_role("optimization")
+
+
 def census_geometry_roles(data: DataScenario, unit: str) -> list[str]:
-    """Return every source role used to build one unit's Census geometry."""
+    """Return every source role used to build one unit's geometry.
+
+    Planning areas are their own layer, independent of the Census ones.
+    """
+    if unit == PLANNING_AREA_UNIT:
+        return [PLANNING_AREA_ROLE]
     roles = [CENSUS_ROLE, CROSSWALK_ROLE]
     parent_role = {
         "BlockGroup": "optimization.geography.blockgroups",
@@ -141,9 +159,9 @@ class IngestConfig:
     data: DataScenario
 
     def __post_init__(self) -> None:
-        if self.unit not in ("Block", "BlockGroup", "Tract"):
+        if self.unit not in INGEST_UNITS:
             raise ValueError(
-                f"Ingestion supports Block/BlockGroup/Tract, got {self.unit!r}."
+                f"Ingestion supports {'/'.join(INGEST_UNITS)}, got {self.unit!r}."
             )
         if not isinstance(self.data, DataScenario):
             raise TypeError("IngestConfig.data must be a DataScenario.")
@@ -231,14 +249,21 @@ def load_students(cfg: IngestConfig) -> pd.DataFrame:
 
 
 def _student_cache_namespace(cfg: IngestConfig) -> CacheNamespace:
+    parameters = {
+        "source_role": STUDENT_ROLE,
+        "optimization_filters": cfg.filters,
+    }
+    roles = student_source_roles(cfg)
+    if cfg.unit == PLANNING_AREA_UNIT:
+        # Only planning-area rows carry (and are filtered by) their PA, so the
+        # Census units keep the cache entries they had.
+        parameters["unit"] = cfg.unit
+        roles = [*roles, PLANNING_AREA_ROLE]
     return CacheStore(cfg.data).namespace(
         "students",
-        {
-            "source_role": STUDENT_ROLE,
-            "optimization_filters": cfg.filters,
-        },
+        parameters,
         schema_version=STUDENT_CACHE_SCHEMA_VERSION,
-        roles=student_source_roles(cfg),
+        roles=roles,
         classification="restricted-derived",
     )
 
@@ -372,11 +397,14 @@ def _load_students_for_year(cfg: IngestConfig, source, year: str) -> pd.DataFram
     )
     frame = apply_student_frl_estimate(frame, cfg.data, "optimization")
     frame = filter_outside_district_students(frame, cfg.data, "optimization")
+    if cfg.unit == PLANNING_AREA_UNIT:
+        frame = _place_in_planning_areas(frame, cfg)
     frame = frame.rename(
         columns={
             "census_block": "Block",
             "census_blockgroup": "BlockGroup",
             "census_tract": "Tract",
+            "planning_area": PLANNING_AREA_UNIT,
             "idschoolattendance": "attendance_area",
             "FRL Score": "FRL",
         },
@@ -422,19 +450,39 @@ def _load_students_for_year(cfg: IngestConfig, source, year: str) -> pd.DataFram
             frame[column] = frame[column] * population_weight
 
     frame = _filter_to_population(frame, cfg.program_population, year)
-    keep = [
-        column for column in IMPORTANT_COLS + ETHNICITY_COLS if column in frame.columns
-    ]
+    wanted = IMPORTANT_COLS + ETHNICITY_COLS
+    if cfg.unit == PLANNING_AREA_UNIT:
+        wanted = wanted + [PLANNING_AREA_UNIT]
+    keep = [column for column in wanted if column in frame.columns]
     frame = frame[keep]
     for column in ["FRL", "AALPI Score"]:
         if column in frame.columns:
             frame[column] = frame[column].fillna(frame[column].mean())
-    fill_columns = [column for column in frame.columns if column not in GEOGRAPHY_UNITS]
+    fill_columns = [column for column in frame.columns if column not in INGEST_UNITS]
     frame[fill_columns] = frame[fill_columns].fillna(value=0)
     frame = frame.rename(columns=_ETHNICITY_RENAME)
     for ethnicity in AREA_ETHNICITIES + SUPPLEMENTARY_ETHNICITIES:
         if ethnicity not in frame.columns:
             frame[ethnicity] = 0.0
+    return frame
+
+
+def _place_in_planning_areas(frame: pd.DataFrame, cfg: IngestConfig) -> pd.DataFrame:
+    """Each student's planning area, from their own coordinates.
+
+    A student outside every planning area (or without coordinates) follows
+    ``outside_district_students`` as one without a district Block does:
+    ``ignore`` drops them, and with ``include`` graph construction rejects
+    them (``load_area_student_stats``).
+    """
+    frame = add_planning_areas(frame, cfg.data, "optimization", style="student")
+    if "planning_area" not in frame.columns:
+        raise ValueError(
+            "PlanningArea graphs need the optimization planning-area layer "
+            f"({PLANNING_AREA_ROLE}) and student coordinates."
+        )
+    if cfg.outside_district_students == "ignore":
+        frame = frame.loc[frame["planning_area"].notna()].reset_index(drop=True)
     return frame
 
 
@@ -695,7 +743,7 @@ def _aggregate_students(students: pd.DataFrame, cfg: IngestConfig) -> pd.DataFra
     columns = [column for column in wanted if column in stats.columns]
     stats = stats[columns]
     for column in stats.columns:
-        if column not in BUILDING_BLOCKS:
+        if column not in BUILDING_BLOCKS and column != cfg.unit:
             stats[column] = stats[column] / len(cfg.years)
     return stats
 
@@ -724,11 +772,15 @@ def _aggregate_schools(schools: pd.DataFrame, unit: str) -> pd.DataFrame:
 
 
 def _add_missing_areas(area: pd.DataFrame, cfg: IngestConfig) -> pd.DataFrame:
-    """Append census areas that have neither students nor schools."""
-    crosswalk = read_csv(cfg.data, CROSSWALK_ROLE, low_memory=False)
-    valid = set(crosswalk[cfg.unit].dropna().astype("int64"))
+    """Append areas that have neither students nor schools."""
+    census = set(load_census_shapefile(cfg.unit, cfg.data)[cfg.unit].astype("int64"))
+    if cfg.unit == PLANNING_AREA_UNIT:
+        valid = census
+    else:
+        crosswalk = read_csv(cfg.data, CROSSWALK_ROLE, low_memory=False)
+        valid = set(crosswalk[cfg.unit].dropna().astype("int64"))
     excluded = EXCLUDED_OPTIMIZATION_BLOCKS if cfg.unit == "Block" else set()
-    census = set(load_census_shapefile(cfg.unit, cfg.data)[cfg.unit]) - excluded
+    census = census - excluded
     have = set(area[cfg.unit].astype(int))
     missing = (census & valid) - have
     if missing:
@@ -757,9 +809,10 @@ def _apply_closure_scaling(area: pd.DataFrame) -> pd.DataFrame:
 def load_census_shapefile(
     level: str, data: DataScenario | None = None
 ) -> gpd.GeoDataFrame:
-    """Load selected-vintage Census geometry for one optimization unit."""
+    """Load one optimization unit's geometry: selected-vintage Census areas,
+    or the planning areas, whose layer has no vintage."""
     scenario = data or _legacy_scenario()
-    return load_census_geometry(scenario, "optimization", level)
+    return load_unit_geometry(scenario, "optimization", level)
 
 
 def load_area_latlon(cfg: IngestConfig) -> pd.DataFrame:
@@ -912,14 +965,26 @@ def _area_id(value: Any) -> int:
     return int(number)
 
 
-def load_neighbors(cfg: IngestConfig, area2idx: dict[int, int]) -> dict[int, list[int]]:
-    """Return symmetric adjacency from the scenario's unit-specific role."""
+def adjacency_role(unit: str) -> str:
+    """The role holding ``unit``'s adjacency rows."""
+    return PLANNING_AREA_ADJACENCY_ROLE if unit == PLANNING_AREA_UNIT else ADJACENCY_ROLE
+
+
+def adjacency_source(cfg: IngestConfig):
+    """The adjacency rows of ``cfg.unit``: one file in the Census row format."""
+    if cfg.unit == PLANNING_AREA_UNIT:
+        return cfg.data.source(PLANNING_AREA_ADJACENCY_ROLE)
     key = {"Block": "block", "BlockGroup": "blockgroup", "Tract": "tract"}[cfg.unit]
     source_map = cfg.data.source_map(ADJACENCY_ROLE)
     try:
-        source = source_map[key]
+        return source_map[key]
     except KeyError as exc:
         raise ValueError(f"{ADJACENCY_ROLE} has no {key!r} source.") from exc
+
+
+def load_neighbors(cfg: IngestConfig, area2idx: dict[int, int]) -> dict[int, list[int]]:
+    """Return symmetric adjacency from the scenario's unit-specific role."""
+    source = adjacency_source(cfg)
     neighbors: dict[int, list[int]] = {}
     with source.path.open(newline="", encoding="utf-8-sig") as stream:
         for row in csv.reader(stream):
@@ -991,8 +1056,28 @@ def is_max_distance_exempt_block(area_id: int) -> bool:
     return int(area_id) // 1000 == TREASURE_ISLAND_BLOCK_GROUP
 
 
+def max_distance_exempt_areas(cfg: IngestConfig, area_ids) -> set[int]:
+    """The areas of ``cfg.unit`` exempt from ``max_distance``.
+
+    Treasure and Yerba Buena Islands, far from every school: their Blocks, and
+    the planning areas holding island land (the layer's ``island`` flag).
+    Block groups and tracts have no exemption.
+    """
+    if cfg.unit == "Block":
+        return {int(a) for a in area_ids if is_max_distance_exempt_block(a)}
+    if cfg.unit == PLANNING_AREA_UNIT:
+        areas = load_planning_area_geometry(cfg.data, "optimization")
+        return set(areas.loc[areas["island"], PLANNING_AREA_UNIT].astype(int))
+    return set()
+
+
 __all__ = [
     "ADJACENCY_ROLE",
+    "INGEST_UNITS",
+    "PLANNING_AREA_ROLE",
+    "adjacency_role",
+    "adjacency_source",
+    "max_distance_exempt_areas",
     "ASSIGNMENT_STUDENT_ROLE",
     "AREA_DISTANCE_CACHE_SCHEMA_VERSION",
     "CAPACITY_ROLE",

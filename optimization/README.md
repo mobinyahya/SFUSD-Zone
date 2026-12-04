@@ -314,8 +314,8 @@ independently.
   the district's planning areas, each approximated by whole Census blocks
   (`data/planning_areas.py`), replayed onto `Block_0` rather than partitioned
   by KaHIP, so its zonings are block zonings like every other Block level.
-  The block -> PA crosswalk is the scenario's `optimization.planning_areas`
-  source (`geographies.<vintage>.planning_areas`, built by
+  The block -> PA crosswalk is the scenario's `optimization.planning_area_blocks`
+  source (`geographies.<vintage>.planning_area_blocks`, built by
   `analysis/data_prep/build_planning_area_crosswalk.py`). School blocks stay
   singletons, island (`max_distance_exempt`) blocks stay apart from the
   mainland, a block the crosswalk leaves blank takes its neighbours' majority

@@ -1,9 +1,11 @@
 #!/usr/bin/env python
 """Approximate the district's planning areas by whole Census blocks.
 
-The district demographers' planning areas (PAs,
-``shapefiles/planning_areas_2026-11-17/Planning_Areas.shp``) subdivide the
-2013 elementary attendance areas. They do not follow Census block lines, so
+The district demographers' planning areas (PAs) subdivide the 2013
+elementary attendance areas. This script reads them as the ``PlanningArea``
+unit stores them (``<PA folder>/unit/planning_areas.gpkg``, written by
+``build_planning_area_unit.py``: slivers already merged, ids assigned), so
+``Block_PA`` and ``PlanningArea_0`` share one id per PA. They do not follow Census block lines, so
 the ``Block_PA`` optimization level (``optimization/data/planning_areas.py``)
 approximates each PA by the blocks this script assigns to it, and every
 zoning stays keyed by Census blocks.
@@ -17,9 +19,9 @@ Usage
 
 writes, below ``--out`` (default ``<PA folder>/block_crosswalk``):
 
-* ``planning_areas.csv`` -- one row per kept PA: ``pa_id``, the source
-  shapefile row (``source_fid``), its school, a representative point and
-  its area;
+* ``planning_areas.csv`` -- one row per PA: ``pa_id`` (the unit's
+  ``PlanningArea`` id), its source shapefile rows, its school, a
+  representative point and its area;
 * ``block_planning_area_<vintage>.csv`` -- one row per Census block of each
   geography vintage (2010 and 2020): its ``pa_id`` and how it was chosen;
 * ``build_report.json`` -- the fit counts per vintage;
@@ -31,13 +33,9 @@ Then register any new file in ``loaders/configs/base.yaml``.
 Rules
 -----
 
-* **Slivers.** PAs smaller than ``SLIVER_MAX_AREA_M2`` are digitizing
-  slivers and are dropped before anything else, so a block they touch goes to
-  a real PA. The 2026-11-17 file has exactly eight (``EXPECTED_SLIVER_FIDS``);
-  any other count stops the script.
-* **PA ids.** ``pa_id = School_Cod * 100 + k``: ``k`` numbers one school's
-  PAs from 1, north to south by representative point (ties west to east), in
-  EPSG:26910. The ids depend only on the geometry, not the row order.
+* **Slivers and ids** come from ``planning_areas.gpkg``: the unit build merges
+  each digitizing sliver into a same-school neighbour and numbers PAs
+  ``School_Cod * 100 + k``; this script checks the file has 276 PAs.
 * **Blocks.** A block goes to the PA holding the most of its students; a
   block with none to the PA covering most of its area. Ties fall to the
   larger area, then the smaller ``pa_id``. A block no PA touches (water,
@@ -64,13 +62,12 @@ from loaders.config import BASE_CONFIG_PATH
 
 DATA_ROOT = Path("/soalnas/share/data/school_choice")
 PA_FOLDER = DATA_ROOT / "shapefiles" / "planning_areas_2026-11-17"
-PA_SHAPEFILE = PA_FOLDER / "Planning_Areas.shp"
+PA_UNIT_FILE = PA_FOLDER / "unit" / "planning_areas.gpkg"
+#: PAs in the 2026-11-17 unit file (284 source rows less 8 merged slivers).
+EXPECTED_PLANNING_AREAS = 276
 VINTAGES = ("2010", "2020")
 #: Equal-area projection every area and distance is measured in (metres).
 METRIC_CRS = "EPSG:26910"
-SLIVER_MAX_AREA_M2 = 4000.0
-EXPECTED_SLIVER_FIDS = (63, 71, 96, 204, 206, 220, 250, 274)
-PA_ID_SCHOOL_FACTOR = 100
 STUDENT_POPULATION = "applicant"
 CROSSWALK_COLUMNS = [
     "Block",
@@ -87,33 +84,19 @@ CROSSWALK_COLUMNS = [
 # ---------------------------------------------------------------------- #
 # Planning areas
 # ---------------------------------------------------------------------- #
-def drop_slivers(
-    pas: gpd.GeoDataFrame, max_area_m2: float = SLIVER_MAX_AREA_M2
-) -> tuple[gpd.GeoDataFrame, list[int]]:
-    """Drop PAs below ``max_area_m2``; return the rest and the dropped rows."""
-    area = pas.to_crs(METRIC_CRS).area
-    small = area < max_area_m2
-    return pas.loc[~small].copy(), sorted(int(fid) for fid in pas.index[small])
+def read_unit_planning_areas(path: Path) -> gpd.GeoDataFrame:
+    """The unit's PAs: ``pa_id``, ``school_code``, ``source_rows``, ``rep_x/y``.
 
-
-def assign_pa_ids(pas: gpd.GeoDataFrame, school_column: str = "School_Cod"):
-    """Number PAs ``school * 100 + k``, north to south within each school.
-
-    Returns a copy with ``pa_id``, ``school_code``, ``source_fid`` (the input
-    index) and the metric representative point (``rep_x``/``rep_y``).
+    ``rep_x``/``rep_y`` are the metric representative point.
     """
-    out = pas.copy()
-    out["source_fid"] = out.index.astype(int)
-    out["school_code"] = out[school_column].astype(int)
+    unit = gpd.read_file(path, layer="planning_areas")
+    out = unit.rename(columns={"PlanningArea": "pa_id", "School_Cod": "school_code"})
+    out["pa_id"] = out["pa_id"].astype("int64")
+    out["school_code"] = out["school_code"].astype("int64")
+    if out["pa_id"].duplicated().any():
+        raise ValueError(f"{path} repeats PlanningArea ids.")
     points = out.to_crs(METRIC_CRS).representative_point()
     out["rep_x"], out["rep_y"] = points.x.to_numpy(), points.y.to_numpy()
-    out = out.sort_values(
-        ["school_code", "rep_y", "rep_x"], ascending=[True, False, True]
-    )
-    rank = out.groupby("school_code").cumcount() + 1
-    if int(rank.max()) >= PA_ID_SCHOOL_FACTOR:
-        raise ValueError("A school has too many PAs for school * 100 + k ids.")
-    out["pa_id"] = out["school_code"] * PA_ID_SCHOOL_FACTOR + rank
     return out.sort_values("pa_id").reset_index(drop=True)
 
 
@@ -249,20 +232,19 @@ def _md5(path: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--planning-areas", type=Path, default=PA_SHAPEFILE)
+    parser.add_argument("--planning-areas", type=Path, default=PA_UNIT_FILE)
     parser.add_argument("--out", type=Path, default=PA_FOLDER / "block_crosswalk")
     args = parser.parse_args(argv)
 
     from optimization.data import loaders as optimization_loaders
 
-    raw = gpd.read_file(args.planning_areas)
-    kept, slivers = drop_slivers(raw)
-    if tuple(slivers) != EXPECTED_SLIVER_FIDS:
+    pas = read_unit_planning_areas(args.planning_areas)
+    if len(pas) != EXPECTED_PLANNING_AREAS:
         raise ValueError(
-            f"Expected sliver rows {EXPECTED_SLIVER_FIDS}, found {slivers}; "
-            "review the new shapefile and update EXPECTED_SLIVER_FIDS."
+            f"Expected {EXPECTED_PLANNING_AREAS} planning areas in "
+            f"{args.planning_areas}, found {len(pas)}; review the new file and "
+            "update EXPECTED_PLANNING_AREAS."
         )
-    pas = assign_pa_ids(kept)
     args.out.mkdir(parents=True, exist_ok=True)
     rep = gpd.GeoSeries(
         gpd.points_from_xy(pas["rep_x"], pas["rep_y"]), crs=METRIC_CRS
@@ -270,9 +252,8 @@ def main(argv: list[str] | None = None) -> int:
     table = pd.DataFrame(
         {
             "pa_id": pas["pa_id"],
-            "source_fid": pas["source_fid"],
+            "source_rows": pas["source_rows"],
             "school_code": pas["school_code"],
-            "school_name": pas["School_Nam"],
             "rep_lon": rep.x.round(6),
             "rep_lat": rep.y.round(6),
             "area_km2": (pas.to_crs(METRIC_CRS).area / 1e6).round(6),
@@ -283,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
     years = registered_years()
     report = {
         "planning_areas": len(pas),
-        "dropped_slivers": slivers,
+        "planning_area_file": str(args.planning_areas),
         "years": years,
     }
     for vintage in VINTAGES:

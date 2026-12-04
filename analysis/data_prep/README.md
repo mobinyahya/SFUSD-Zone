@@ -131,7 +131,9 @@ machine without the shared data root.
 `build_planning_area_crosswalk.py` assigns every 2010 and 2020 Census block to
 one of the district's 2026-11-17 planning areas (most pooled applicant records,
 else most area) and writes `shapefiles/planning_areas_2026-11-17/block_crosswalk/`,
-which the `Block_PA` optimization level reads. Its README there gives the rules,
+which the `Block_PA` optimization level reads. It reads the PAs and their ids
+from the `PlanningArea` unit's `unit/planning_areas.gpkg`, so run
+`build_planning_area_unit.py` first. Its README there gives the rules,
 the `pa_id` scheme, and how well blocks fit. `test_build_planning_area_crosswalk.py`
 pins the rules on synthetic geometry.
 

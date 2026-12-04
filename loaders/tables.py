@@ -419,9 +419,11 @@ def _table_key(
     and its catalog, the group's capacity overlay, FRL estimate, school table
     (programs take school locations, students the attendance-area fill's
     school points), the attendance-area fill map, and the selected vintage's
-    Census layers and crosswalk. The build may read any of the group's filters.
+    Census layers and crosswalk, and the group's planning areas. The build may
+    read any of the group's filters.
     """
     from loaders.geography import _geography_role
+    from loaders.planning_areas import planning_area_role
 
     roles = {
         role,
@@ -433,6 +435,7 @@ def _table_key(
             _geography_role(scenario, group, suffix)
             for suffix in ("blocks", "blockgroups", "tracts", "crosswalk")
         ),
+        planning_area_role(group),
     }
     if group == "assignment":
         roles.add(ATTENDANCE_AREA_FILL_ROLE)
@@ -489,7 +492,9 @@ def _build_student_records(
     frame = filter_outside_district_students(frame, scenario, group)
     if group == "assignment":
         frame = fill_attendance_areas(frame, scenario)
-    return frame
+    from loaders.planning_areas import add_planning_areas
+
+    return add_planning_areas(frame, scenario, group, style="student")
 
 
 def _attendance_area_polygon_schools(scenario: DataScenario, areas, lived_in):
@@ -1901,7 +1906,10 @@ def _build_school_records(
             if column in result.columns:
                 located = located.combine_first(result[column])
             result[column] = located.astype("Int64")
-    return result
+    from loaders.planning_areas import add_planning_areas
+
+    # Every school, planned or not, is placed in a planning area by its point.
+    return add_planning_areas(result, scenario, group, style="school")
 
 
 def _planned_demand_proxies(

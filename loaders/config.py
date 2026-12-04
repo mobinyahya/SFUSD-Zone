@@ -157,8 +157,14 @@ _GEOGRAPHY_KEYS = {
     "crosswalk",
     "adjacency",
     "manual_edges",
-    # Optional: the block -> planning-area crosswalk the Block_PA level reads.
+    # The district's planning areas (``loaders.planning_areas``). They are not
+    # Census geography and carry no vintage; a bundle names them so either
+    # vintage's runs can select the ``PlanningArea`` unit.
     "planning_areas",
+    "planning_area_adjacency",
+    # Optional: the vintage's block -> planning-area crosswalk (same ids) that
+    # the Block_PA level reads.
+    "planning_area_blocks",
 }
 _MISSING = object()
 #: Active scenario-access recorders (``loaders.table_cache``): every role a
@@ -1038,11 +1044,24 @@ def _validate_geographies(value: Any, files: Mapping[str, Any]) -> None:
         missing = sorted(required - set(bundle))
         if missing:
             raise ValueError(f"Base geographies.{vintage} is missing keys: {missing}.")
-        for key in ("blocks", "blockgroups", "tracts", "crosswalk", "planning_areas"):
+        for key in (
+            "blocks",
+            "blockgroups",
+            "tracts",
+            "crosswalk",
+            "planning_areas",
+            "planning_area_adjacency",
+            "planning_area_blocks",
+        ):
             if key in bundle:
                 _validate_catalog_reference(
                     bundle[key], f"Base geographies.{vintage}.{key}", files
                 )
+        if ("planning_areas" in bundle) != ("planning_area_adjacency" in bundle):
+            raise ValueError(
+                f"Base geographies.{vintage} must define planning_areas and "
+                "planning_area_adjacency together."
+            )
         adjacency = _require_map(
             bundle["adjacency"], f"Base geographies.{vintage}.adjacency"
         )
@@ -1519,13 +1538,26 @@ def _geography_sources(
                     "optimization.manual_edges": bundle["manual_edges"],
                 }
             )
-            for key in ("blockgroups", "tracts"):
+            for key in (
+                "blockgroups",
+                "tracts",
+                "planning_areas",
+                "planning_area_adjacency",
+            ):
                 if key in bundle:
                     generated[f"optimization.geography.{key}"] = bundle[key]
-            if "planning_areas" in bundle:
-                generated["optimization.planning_areas"] = bundle["planning_areas"]
+            if "planning_area_blocks" in bundle:
+                generated["optimization.planning_area_blocks"] = bundle[
+                    "planning_area_blocks"
+                ]
         else:
-            for key in ("blocks", "blockgroups", "tracts", "crosswalk"):
+            for key in (
+                "blocks",
+                "blockgroups",
+                "tracts",
+                "crosswalk",
+                "planning_areas",
+            ):
                 if key in bundle:
                     generated[f"assignment.geography.{key}"] = bundle[key]
     return generated

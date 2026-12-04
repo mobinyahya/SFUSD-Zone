@@ -42,9 +42,11 @@ class Dataset:
             loaders.SCHOOL_ROLE,
             *loaders.capacity_source_roles(self.ingest),
             *loaders.census_geometry_roles(self.data, self.ingest.unit),
-            loaders.ADJACENCY_ROLE,
-            loaders.MANUAL_EDGE_ROLE,
+            loaders.adjacency_role(self.ingest.unit),
         ]
+        if self.ingest.unit != loaders.PLANNING_AREA_UNIT:
+            # Manual edges are Census Block edges; planning areas need none.
+            graph_roles.append(loaders.MANUAL_EDGE_ROLE)
         graph_parameters = {
             "unit": self.ingest.unit,
             "optimization_filters": self.ingest.filters,
@@ -231,9 +233,7 @@ class Dataset:
             else:
                 source_level = conversion.area_file_level(path, level)
                 if path not in self._area_assignments:
-                    self._area_assignments[path] = conversion.load_area_assignment(
-                        path
-                    )
+                    self._area_assignments[path] = conversion.load_area_assignment(path)
                 assignment = self._area_assignments[path]
             self._area_hints[key] = conversion.hint_from_area_assignment(
                 assignment,
