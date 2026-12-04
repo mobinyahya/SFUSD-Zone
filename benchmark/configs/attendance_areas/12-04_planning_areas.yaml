@@ -3,8 +3,12 @@
 # the 11-18 data, policies and market.
 #
 # Two stages, both on PlanningArea_0:
-#   unassigned  (ReCom, 600 s) minimizes capacity_match: the students the full
-#               MID match leaves unassigned (no FRL term);
+#   unassigned  (ReCom, 600 s) minimizes
+#                 capacity_match (weight 1): students the full MID match leaves
+#                 unassigned
+#                 + w * frl_dissimilarity: the two-group FRL dissimilarity
+#                 across schools after that match, in percentage points,
+#               with w over 0/10/30/50/100 as in 11-18;
 #   compactness (CP-SAT, 600 s) minimizes boundary_perimeter (shared PA
 #               boundary length, metres), freeing only the cut-edge endpoints
 #               (boundary band 0) and holding unassigned's school seats and FRL
@@ -12,10 +16,13 @@
 #               so it cannot undo stage 1's assignment much.
 # At least 20 resident students per zone; no zone FRL band, no polarization.
 #
-# One optimization per matching policy, as in 11-18.yaml: the four policies of
-# assignment/configs/attendance_areas/restrictive_aa_sib_2627.yaml
-# (restrictive attendance areas, sibling access, CTIP on/off x FRL reserves
-# on/off), the market built and matched by lottery DA (5 MTB lotteries).
+# One optimization per matching policy: the four 11-18 policies (restrictive
+# attendance areas, sibling access, CTIP on/off x FRL reserves on/off) with
+# designation off (policy_configs/restrictive_aa_sib_*_nodesig.yaml,
+# matching config restrictive_aa_sib_nodesig_2627.yaml): a student the match
+# leaves unplaced on their own list plus their area's GE program stays
+# unassigned, both in the optimizer's market and in matching. The market is
+# built and matched by lottery DA (5 MTB lotteries).
 # Each run is matched under its own policy, by planning area
 # (zone_building_blocks: planning_area, set by benchmark/assignment.py).
 #
@@ -24,10 +31,10 @@
 # Immersion).
 #
 # tasks:
-#   maps       -- unassigned, compactness; 5 seeds
+#   maps       -- unassigned, compactness; 10 seeds x 5 FRL weights
 #   current_aa -- today's attendance areas expressed in planning areas (every
 #                 PA lies inside one 2013 area), scored and matched unchanged
-# 29 data x 4 policies x (5 + 1) = 696 runs.
+# 29 data x 4 policies x (10 x 5 + 1) = 5,916 runs.
 #
 # Run: uv run python -m benchmark.slurm submit --config benchmark/configs/attendance_areas/12-04_planning_areas.yaml
 
@@ -205,13 +212,18 @@ sweep:
           optimization: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: enrolled_all}
           assignment: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: enrolled_all}
 tasks:
-  - seed: [1, 2, 3, 4, 5]
+  - seed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     matching_policy:
-      - restrictive_aa_sib_ctip
-      - restrictive_aa_sib_ctip_reserves
-      - restrictive_aa_sib_no_ctip
-      - restrictive_aa_sib_no_ctip_reserves
-    objective_weights: {capacity_match: 1, frl_dissimilarity: 0}
+      - restrictive_aa_sib_ctip_nodesig
+      - restrictive_aa_sib_ctip_reserves_nodesig
+      - restrictive_aa_sib_no_ctip_nodesig
+      - restrictive_aa_sib_no_ctip_reserves_nodesig
+    objective_weights:
+      - {capacity_match: 1, frl_dissimilarity: 0}
+      - {capacity_match: 1, frl_dissimilarity: 10}
+      - {capacity_match: 1, frl_dissimilarity: 30}
+      - {capacity_match: 1, frl_dissimilarity: 50}
+      - {capacity_match: 1, frl_dissimilarity: 100}
     steps:
       - name: unassigned
         level: PlanningArea_0
@@ -242,10 +254,10 @@ tasks:
   - seed: 1
     hint_zoning: attendance_areas
     matching_policy:
-      - restrictive_aa_sib_ctip
-      - restrictive_aa_sib_ctip_reserves
-      - restrictive_aa_sib_no_ctip
-      - restrictive_aa_sib_no_ctip_reserves
+      - restrictive_aa_sib_ctip_nodesig
+      - restrictive_aa_sib_ctip_reserves_nodesig
+      - restrictive_aa_sib_no_ctip_nodesig
+      - restrictive_aa_sib_no_ctip_reserves_nodesig
     objective_weights: {capacity_match: 1, frl_dissimilarity: 1}
     constraints:
       frl_dev: -1
@@ -283,5 +295,5 @@ visualization:
 
 matching:
   enabled: true
-  config: ../../../assignment/configs/attendance_areas/restrictive_aa_sib_2627.yaml
+  config: ../../../assignment/configs/attendance_areas/restrictive_aa_sib_nodesig_2627.yaml
   compute_stage_assignments: false
