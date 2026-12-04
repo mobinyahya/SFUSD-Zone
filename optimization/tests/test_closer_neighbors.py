@@ -284,7 +284,7 @@ def test_artifact_supports_every_predefined_level(
     assert store.level_variants(level)
 
 
-def test_a_split_legacy_cache_serves_its_variants_without_rebuilding(
+def test_a_split_legacy_cache_is_written_as_v5_and_not_served_as_current(
     tmp_path, scenario_factory
 ):
     import shutil
@@ -319,12 +319,18 @@ def test_a_split_legacy_cache_serves_its_variants_without_rebuilding(
         )
     shutil.rmtree(store.cache_dir)
 
-    assert len(split_legacy_cache(tmp_path / "cache")) == 2
+    written = split_legacy_cache(tmp_path / "cache")
+    assert len(written) == 2
+    assert all("/closer_neighbors/v5/" in str(path) for path in written)
+    assert expected  # built under the current version before the rewrite
 
+    # v4/v5 variants predate the corner-contact rule (v6), so the current
+    # cache rebuilds rather than serving them.
     def fail(*args, **kwargs):
-        raise AssertionError("a split cache should not reload source data")
+        raise AssertionError("rebuilding")
 
     reader = CloserNeighborArtifactStore(
         scenario, geometry_loader=fail, school_loader=fail
     )
-    assert [reader.for_graph("Block_1", G) for G in (first, second)] == expected
+    with pytest.raises(AssertionError, match="rebuilding"):
+        reader.for_graph("Block_1", first)

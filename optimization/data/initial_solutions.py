@@ -67,8 +67,9 @@ class FeasibleHintError(RuntimeError):
 
 # Bumped to 3 when the CP-SAT balance rows moved to conservative rounding: the
 # v2 hints were solutions of a slightly looser model and some of them break the
-# exact constraints.
-FEASIBLE_HINT_CACHE_SCHEMA_VERSION = 3
+# exact constraints, and to 4 when corner contacts stopped counting as
+# adjacency (graph cache v19): contiguity, hence the feasible set, changed.
+FEASIBLE_HINT_CACHE_SCHEMA_VERSION = 4
 FEASIBLE_HINT_ARTIFACT = "feasible_hint"
 FEASIBLE_HINT_PAYLOAD = "hint.pickle"
 

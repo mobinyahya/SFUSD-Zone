@@ -34,8 +34,10 @@ _OPTIONAL_SUM_ATTRS = ["ge_enrolling_students", "all_prog_enrolling_students"]
 # when Mission Bay's canonical school ID became 1731, and to 17 when coarse
 # levels began balancing land area with students and isolating oversized nodes,
 # and to 18 when the fractional Block_0.5 became Block_1 and every Block level
-# was renumbered and coarsened from the one before it.
-GRAPH_CACHE_SCHEMA_VERSION = 18
+# was renumbered and coarsened from the one before it, and to 19 when areas
+# meeting only at a corner stopped counting as adjacent
+# (edge_weights.drop_corner_contacts) on every unit.
+GRAPH_CACHE_SCHEMA_VERSION = 19
 PARTITION_INITIAL_IMBALANCE = 0.8
 PARTITION_MAX_ATTEMPTS = 14
 PARTITION_SEED = 42
@@ -93,6 +95,9 @@ def build_base_graph(cfg: IngestConfig, *, weight_edges: bool = False) -> nx.Gra
     for idx in area.index:
         for nb in neighbors.get(idx, []):
             G.add_edge(idx, nb)
+    # Areas meeting only at a corner are not adjacent (edge_weights).
+    geometry = loaders.load_census_shapefile(cfg.unit, cfg.data)
+    edge_weights.drop_corner_contacts(G, geometry, cfg.unit)
 
     source_edges = {_edge_key(u, v) for u, v in G.edges()}
     manual_edges = []
@@ -103,7 +108,7 @@ def build_base_graph(cfg: IngestConfig, *, weight_edges: bool = False) -> nx.Gra
     if weight_edges:
         edge_weights.assign_boundary_weights(
             G,
-            loaders.load_census_shapefile(cfg.unit, cfg.data),
+            geometry,
             cfg.unit,
             source_edges=source_edges,
             manual_area_edges=manual_edges,

@@ -25,8 +25,12 @@ from optimization.levels import LevelSpec
 # Bumped to 4 when Mission Bay's canonical school ID became 1731, and to 5 when
 # each variant moved to its own file: one shared file of every variant made a
 # Block_0 run unpickle all of them (160 MB on disk, gigabytes in memory) to use
-# one. ``split_legacy_cache`` converts a v4 cache.
-CLOSER_NEIGHBOR_CACHE_SCHEMA_VERSION = 5
+# one. ``split_legacy_cache`` converts a v4 cache. Bumped to 6 when corner
+# contacts stopped counting as adjacency (graph cache v19), which changes which
+# neighbours a unit has.
+CLOSER_NEIGHBOR_CACHE_SCHEMA_VERSION = 6
+#: The version ``split_legacy_cache`` writes (the one-file-per-variant layout).
+SPLIT_LAYOUT_VERSION = 5
 CLOSER_NEIGHBORS_GRAPH_KEY = "closer_neighbors"
 SCHOOL_GEOMETRY_DISTANCES_GRAPH_KEY = "school_geometry_distances_miles"
 METERS_PER_MILE = 1609.344
@@ -453,11 +457,9 @@ def split_legacy_cache(cache_root: Path) -> list[Path]:
     --split-legacy <cache root>``) so runs do not rebuild them.
     """
     legacy = Path(cache_root) / "closer_neighbors" / "v4"
-    target = (
-        Path(cache_root)
-        / "closer_neighbors"
-        / f"v{CLOSER_NEIGHBOR_CACHE_SCHEMA_VERSION}"
-    )
+    # Always the v5 layout: v6 changed the content (corner contacts), so v4
+    # variants must never be written as current ones.
+    target = Path(cache_root) / "closer_neighbors" / f"v{SPLIT_LAYOUT_VERSION}"
     written = []
     for path in sorted(legacy.glob("closer_neighbors_*.pickle")):
         with path.open("rb") as file:
@@ -470,7 +472,7 @@ def split_legacy_cache(cache_root: Path) -> list[Path]:
             out.parent.mkdir(parents=True, exist_ok=True)
             single = {
                 **{k: v for k, v in payload.items() if k != "variants"},
-                "schema_version": CLOSER_NEIGHBOR_CACHE_SCHEMA_VERSION,
+                "schema_version": SPLIT_LAYOUT_VERSION,
                 "variants": {fingerprint: variant},
             }
             tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")

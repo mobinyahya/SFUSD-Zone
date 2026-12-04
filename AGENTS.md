@@ -203,7 +203,7 @@ The optimization uses NetworkX undirected graphs. Nodes are geographic areas and
 
 ### Edges
 
-Unweighted undirected edges from shapefile geometry adjacency (touches). Used to enforce zone contiguity.
+Unweighted undirected edges from the unit's adjacency rows, minus corner contacts: two areas sharing under 1 m of boundary (`edge_weights.CORNER_CONTACT_MAX_M`; blocks diagonally across an intersection) are not adjacent, unless that edge alone joins two pieces of the graph (an island's bridge). Manual Block edges are added afterwards. Used to enforce zone contiguity.
 
 ### Hierarchical Aggregation
 
@@ -216,7 +216,7 @@ Unweighted undirected edges from shapefile geometry adjacency (touches). Used to
 
 Graphs are cached by exact source contents, data filters, and partition-policy
 parameters under `/soalnas/share/data/school_choice/Data/caches/graphs/v<N>/<sha256>/`,
-where `<N>` is `graph_builder.GRAPH_CACHE_SCHEMA_VERSION` (18 at time of writing).
+where `<N>` is `graph_builder.GRAPH_CACHE_SCHEMA_VERSION` (19 at time of writing).
 
 ## Benchmarking
 
@@ -328,13 +328,13 @@ against the seats its school used there, within `overage`/`shortage`. With
 `frl_reference_dev`, the same holds for FRL residents.
 
 Cache paths carry the artifact's schema version, which lives in code and moves
-without this file: `graph_builder.GRAPH_CACHE_SCHEMA_VERSION` (18),
-`initial_solutions.FEASIBLE_HINT_CACHE_SCHEMA_VERSION` (3). Read the constant
+without this file: `graph_builder.GRAPH_CACHE_SCHEMA_VERSION` (19),
+`initial_solutions.FEASIBLE_HINT_CACHE_SCHEMA_VERSION` (4). Read the constant
 rather than the number quoted here.
 
-Graph cache path: `.../caches/graphs/v18/<sha256>/`.
+Graph cache path: `.../caches/graphs/v19/<sha256>/`.
 
-Feasible-hint cache path: `.../caches/feasible_hint/v3/<sha256>/`, keyed by the
+Feasible-hint cache path: `.../caches/feasible_hint/v4/<sha256>/`, keyed by the
 *feasible set* and nothing else: `feasibility_fingerprint(problem)` plus
 `_hint_model_identity` (the hint solver, `CP_SAT_SCALE`,
 `COEFFICIENT_ROUNDING`, and `centroid_neighbor_radius`). Search settings are
@@ -356,5 +356,5 @@ builds a problem outside a strategy and expects to share the strategy's hints
 has to go through the same hook (`analysis/warm_feasible_hints.py` does), or it
 keys a different feasible set.
 
-Zoned-transport bound cache path: `.../caches/zoned_transport_bound/v2/<sha256>/`
+Zoned-transport bound cache path: `.../caches/zoned_transport_bound/v3/<sha256>/`
 (`zoned_transport.ZONED_TRANSPORT_CACHE_SCHEMA_VERSION`), keyed by the zoning feasible set, the market, the contiguity description (`neighbors` or `flow`), and `centroid_neighbor_radius`. `zoned_transport_workers` is deliberately excluded: threads change how long the LP takes, not its value.

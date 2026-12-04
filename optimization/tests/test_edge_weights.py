@@ -7,6 +7,8 @@ from optimization.data.edge_weights import (
     MANUAL_EDGE_ATTR,
     SHARED_BOUNDARY_ATTR,
     assign_boundary_weights,
+    drop_corner_contacts,
+    shared_boundary_lengths,
 )
 
 
@@ -44,3 +46,58 @@ def test_boundary_weights_measure_shared_edges_and_weight_manual_bridges():
     assert graph.edges[0, 3][BOUNDARY_WEIGHT_ATTR] == 10
     assert graph.edges[0, 3][MANUAL_EDGE_ATTR] is True
     assert graph.graph["manual_edge_weight_m"] == 10
+
+
+def _grid_2x2():
+    # 0 1
+    # 2 3   -- 0/3 and 1/2 meet only at the centre point.
+    graph = nx.Graph()
+    graph.add_nodes_from((node, {"area_id": 2000 + node}) for node in range(4))
+    graph.add_edges_from([(0, 1), (0, 2), (1, 3), (2, 3), (0, 3), (1, 2)])
+    geometry = gpd.GeoDataFrame(
+        {
+            "Block": [2000, 2001, 2002, 2003],
+            "geometry": [
+                box(0, 10, 10, 20),
+                box(10, 10, 20, 20),
+                box(0, 0, 10, 10),
+                box(10, 0, 20, 10),
+            ],
+        },
+        crs="EPSG:32610",
+    )
+    return graph, geometry
+
+
+def test_corner_contacts_are_not_adjacent():
+    graph, geometry = _grid_2x2()
+
+    assert drop_corner_contacts(graph, geometry, "Block") == 2
+
+    assert sorted(graph.edges()) == [(0, 1), (0, 2), (1, 3), (2, 3)]
+    assert graph.graph["corner_contacts_dropped"] == 2
+
+
+def test_corner_contacts_within_a_buffer_tolerance_are_still_corners():
+    graph, geometry = _grid_2x2()
+    geometry = geometry.rename(columns={"Block": "PlanningArea"})
+
+    assert drop_corner_contacts(graph, geometry, "PlanningArea") == 2
+
+
+def test_a_corner_edge_that_alone_joins_two_pieces_is_kept():
+    graph, geometry = _grid_2x2()
+    # 0 reaches the rest only through its corner with 3 (an island's bridge).
+    graph.remove_edges_from([(0, 1), (0, 2)])
+
+    assert drop_corner_contacts(graph, geometry, "Block") == 1
+
+    assert sorted(graph.edges()) == [(0, 3), (1, 3), (2, 3)]
+    assert graph.graph["corner_contacts_kept_for_connectivity"] == [(2000, 2003)]
+    assert nx.is_connected(graph)
+
+
+def test_shared_boundary_lengths_measure_pairs():
+    _graph, geometry = _grid_2x2()
+    lengths = shared_boundary_lengths([(2000, 2001), (2000, 2003)], geometry, "Block")
+    assert lengths == [10.0, 0.0]

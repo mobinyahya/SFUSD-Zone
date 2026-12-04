@@ -20,11 +20,100 @@ MIN_BOUNDARY_WEIGHT = 1
 #: boundary lying within the tolerance their adjacency was built with
 #: (0.01 ft; ``analysis/data_prep/build_planning_area_unit.py``).
 BOUNDARY_TOLERANCE_M = {"PlanningArea": 0.01 * 0.3048}
+#: Two areas whose source adjacency rests on less shared boundary than this
+#: touch only at a corner -- e.g. blocks diagonally across an intersection --
+#: and are not adjacent: a zone cannot be contiguous through a point. Corners
+#: share 0 m (a buffered tolerance leaves a stub of ~2x the tolerance); on the
+#: 2020 blocks 8,022 of 21,835 source edges are corners and the next-shortest
+#: real edges are a few metres, so 1 m separates them cleanly.
+CORNER_CONTACT_MAX_M = 1.0
 
 
 def boundary_tolerance(unit: str) -> float:
     """Metres within which two ``unit`` boundaries count as shared."""
     return BOUNDARY_TOLERANCE_M.get(unit, 0.0)
+
+
+def shared_boundary_lengths(
+    pairs: list[tuple[int, int]], geometry, unit: str
+) -> list[float]:
+    """Shared boundary, in metres, of each ``(area, area)`` pair of ``unit``."""
+    import shapely
+
+    projected = geometry.to_crs(BOUNDARY_CRS).dissolve(by=unit)
+    boundary = {int(area): geom.boundary for area, geom in projected.geometry.items()}
+    missing = sorted({area for pair in pairs for area in pair} - set(boundary))
+    if missing:
+        raise ValueError(f"Boundary geometry is missing {unit} ids: {missing[:5]}.")
+    tolerance = boundary_tolerance(unit)
+    first = [boundary[a] for a, _ in pairs]
+    second = [boundary[b] for _, b in pairs]
+    if tolerance:
+        second = shapely.buffer(second, tolerance)
+    lengths = shapely.length(shapely.intersection(first, second))
+    return [float(value) for value in lengths]
+
+
+def drop_corner_contacts(G: nx.Graph, geometry, unit: str) -> int:
+    """Remove edges whose areas share under ``CORNER_CONTACT_MAX_M``.
+
+    Run on a base graph's source adjacency, before manual edges are added
+    (those join areas with no shared boundary on purpose). A corner edge whose
+    removal would split the graph into more components is kept: in the Block
+    Group and Tract adjacency rows a zero-length edge is how an island
+    (Treasure Island) reaches the mainland. Of several such edges between the
+    same two pieces, the longest contact (then the smallest ids) is kept.
+    Returns the number of edges removed.
+    """
+    edges = list(G.edges())
+    pairs = [(int(G.nodes[u]["area_id"]), int(G.nodes[v]["area_id"])) for u, v in edges]
+    lengths = shared_boundary_lengths(pairs, geometry, unit) if pairs else []
+    corners = sorted(
+        (
+            (length, pair, edge)
+            for edge, pair, length in zip(edges, pairs, lengths, strict=True)
+            if length < CORNER_CONTACT_MAX_M
+        ),
+        key=lambda item: (-item[0], item[1]),
+    )
+    component_count = nx.number_connected_components(G)
+    G.remove_edges_from(edge for _length, _pair, edge in corners)
+    kept: list[tuple[int, int]] = []
+    if nx.number_connected_components(G) > component_count:
+        piece = {
+            node: index
+            for index, members in enumerate(nx.connected_components(G))
+            for node in members
+        }
+        parent = list(range(max(piece.values(), default=-1) + 1))
+
+        def find(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        for _length, pair, (u, v) in corners:
+            a, b = find(piece[u]), find(piece[v])
+            if a != b:
+                parent[a] = b
+                G.add_edge(u, v)
+                kept.append(pair)
+    dropped = len(corners) - len(kept)
+    G.graph["adjacency_rule"] = adjacency_policy()
+    G.graph["corner_contacts_dropped"] = dropped
+    G.graph["corner_contacts_kept_for_connectivity"] = sorted(kept)
+    return dropped
+
+
+def adjacency_policy() -> dict:
+    """The base-graph adjacency rule, for graph cache keys and metadata."""
+    return {
+        "source": "unit_adjacency_rows",
+        "drop_shared_boundary_below_m": CORNER_CONTACT_MAX_M,
+        "keep_if_disconnecting": "longest_contact_then_smallest_ids",
+        "crs": BOUNDARY_CRS,
+    }
 
 
 def assign_boundary_weights(

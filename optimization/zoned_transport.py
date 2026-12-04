@@ -79,8 +79,9 @@ if TYPE_CHECKING:
 # v2 added `zoned_transport_workers` to the stored metadata. As with the
 # feasible-hint cache, cached metadata describes the solve that produced the
 # value, not the run reading it -- `zoned_transport_cache: hit` is the flag that
-# says so.
-ZONED_TRANSPORT_CACHE_SCHEMA_VERSION = 2
+# says so. v3: corner contacts no longer count as adjacency (graph cache v19),
+# which changes the contiguity rows the bound is solved under.
+ZONED_TRANSPORT_CACHE_SCHEMA_VERSION = 3
 ZONED_TRANSPORT_ARTIFACT = "zoned_transport_bound"
 ZONED_TRANSPORT_PAYLOAD = "bound.pickle"
 
