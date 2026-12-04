@@ -1,6 +1,13 @@
 # One attendance area per school, drawn on the district's planning areas
-# (PlanningArea_0: 276 polygons, students placed by their own lat/lon), with
-# the 11-18 data, policies and market.
+# (PlanningArea_0: 276 polygons, students placed by their own lat/lon), each
+# optimized once and then evaluated many ways.
+#
+# Optimized for one market: the Nov 13 ideal baseline capacities, the
+# applied_or_enrolled population (Main Round market plus CBEDS enrollees), and
+# restrictive_aa_sib_no_ctip_nodesig -- restrictive attendance areas, sibling
+# access, no CTIP priority, no FRL reserves, designation off (a student the
+# match leaves unplaced on their own list plus their area's GE program stays
+# unassigned), matched by lottery DA on 5 MTB lotteries.
 #
 # Two stages, both on PlanningArea_0:
 #   unassigned  (ReCom, 600 s) minimizes
@@ -8,33 +15,24 @@
 #                 unassigned
 #                 + w * frl_dissimilarity: the two-group FRL dissimilarity
 #                 across schools after that match, in percentage points,
-#               with w over 0/10/30/50/100 as in 11-18;
+#               with w over 0/10/30/50/100;
 #   compactness (CP-SAT, 600 s) minimizes boundary_perimeter (shared PA
 #               boundary length, metres), freeing only the cut-edge endpoints
 #               (boundary band 0) and holding unassigned's school seats and FRL
-#               counts within +/-10% (capacity_reference, frl_reference_dev),
-#               so it cannot undo stage 1's assignment much.
+#               counts within +/-10% (capacity_reference, frl_reference_dev).
 # At least 20 resident students per zone; no zone FRL band, no polarization.
 #
-# One optimization per matching policy: the four 11-18 policies (restrictive
-# attendance areas, sibling access, CTIP on/off x FRL reserves on/off) with
-# designation off (policy_configs/restrictive_aa_sib_*_nodesig.yaml,
-# matching config restrictive_aa_sib_nodesig_2627.yaml): a student the match
-# leaves unplaced on their own list plus their area's GE program stays
-# unassigned, both in the optimizer's market and in matching. The market is
-# built and matched by lottery DA (5 MTB lotteries).
-# Each run is matched under its own policy, by planning area
-# (zone_building_blocks: planning_area, set by benchmark/assignment.py).
-#
-# data: the same 29 data cells as 11-18.yaml (seven ideal 2026-27 capacity
-# scenarios x four student populations, plus Aug baseline + Mandarin
-# Immersion).
+# Evaluated: every run's final map is matched under all four designation-off
+# policies (CTIP on/off x reserves on/off;
+# assignment/configs/attendance_areas/restrictive_aa_sib_nodesig_2627.yaml,
+# matching.policies: all) in the same applied_or_enrolled population, by
+# planning area: 4 evaluations per map.
 #
 # tasks:
-#   maps       -- unassigned, compactness; 10 seeds x 5 FRL weights
+#   maps       -- unassigned, compactness; 10 seeds x 5 FRL weights = 50
 #   current_aa -- today's attendance areas expressed in planning areas (every
 #                 PA lies inside one 2013 area), scored and matched unchanged
-# 29 data x 4 policies x (10 x 5 + 1) = 5,916 runs.
+# 51 optimizations, 51 x 4 = 204 matched evaluations.
 #
 # Run: uv run python -m benchmark.slurm submit --config benchmark/configs/attendance_areas/12-04_planning_areas.yaml
 
@@ -50,6 +48,7 @@ optimization_defaults:
   mid_preference_source: stated
   capacity_match_unassigned_weight: 1
   capacity_match_designated_weight: 0
+  matching_policy: restrictive_aa_sib_no_ctip_nodesig
   # Keep each school's PA and its neighbours in the source zone fixed during
   # refinement, as in 11-18 (there, at block resolution).
   keep_centroid_radius: 1
@@ -71,153 +70,9 @@ sweep:
         filters:
           optimization: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: applied_or_enrolled}
           assignment: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: applied_or_enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: applicant}
-          assignment: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: applicant}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: enrolled}
-          assignment: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: enrolled_all}
-          assignment: {capacity_scenario: ideal_baseline_nov_13_2026, student_population: enrolled_all}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_aug_2026, student_population: applied_or_enrolled}
-          assignment: {capacity_scenario: ideal_baseline_aug_2026, student_population: applied_or_enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_aug_2026, student_population: applied_or_enrolled, include_mandarin_immersion: true}
-          assignment: {capacity_scenario: ideal_baseline_aug_2026, student_population: applied_or_enrolled, include_mandarin_immersion: true}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_aug_2026, student_population: applicant}
-          assignment: {capacity_scenario: ideal_baseline_aug_2026, student_population: applicant}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_aug_2026, student_population: enrolled}
-          assignment: {capacity_scenario: ideal_baseline_aug_2026, student_population: enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_baseline_aug_2026, student_population: enrolled_all}
-          assignment: {capacity_scenario: ideal_baseline_aug_2026, student_population: enrolled_all}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: applied_or_enrolled}
-          assignment: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: applied_or_enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: applicant}
-          assignment: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: applicant}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: enrolled}
-          assignment: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: enrolled_all}
-          assignment: {capacity_scenario: ideal_bessie_ge_10_23_26, student_population: enrolled_all}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: applied_or_enrolled}
-          assignment: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: applied_or_enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: applicant}
-          assignment: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: applicant}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: enrolled}
-          assignment: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: enrolled_all}
-          assignment: {capacity_scenario: ideal_webster_w2w_10_23_26, student_population: enrolled_all}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: applied_or_enrolled}
-          assignment: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: applied_or_enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: applicant}
-          assignment: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: applicant}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: enrolled}
-          assignment: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: enrolled_all}
-          assignment: {capacity_scenario: ideal_alvarado_w2w_10_23_26, student_population: enrolled_all}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: applied_or_enrolled}
-          assignment: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: applied_or_enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: applicant}
-          assignment: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: applicant}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: enrolled}
-          assignment: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: enrolled_all}
-          assignment: {capacity_scenario: ideal_westportal_w2w_10_23_26, student_population: enrolled_all}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: applied_or_enrolled}
-          assignment: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: applied_or_enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: applicant}
-          assignment: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: applicant}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: enrolled}
-          assignment: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: enrolled}
-    - scenario: attendance-areas-2627
-      overrides:
-        filters:
-          optimization: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: enrolled_all}
-          assignment: {capacity_scenario: ideal_star_king_w2w_10_23_26, student_population: enrolled_all}
+
 tasks:
   - seed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    matching_policy:
-      - restrictive_aa_sib_ctip_nodesig
-      - restrictive_aa_sib_ctip_reserves_nodesig
-      - restrictive_aa_sib_no_ctip_nodesig
-      - restrictive_aa_sib_no_ctip_reserves_nodesig
     objective_weights:
       - {capacity_match: 1, frl_dissimilarity: 0}
       - {capacity_match: 1, frl_dissimilarity: 10}
@@ -253,11 +108,6 @@ tasks:
   # with every constraint off so nothing rejects it.
   - seed: 1
     hint_zoning: attendance_areas
-    matching_policy:
-      - restrictive_aa_sib_ctip_nodesig
-      - restrictive_aa_sib_ctip_reserves_nodesig
-      - restrictive_aa_sib_no_ctip_nodesig
-      - restrictive_aa_sib_no_ctip_reserves_nodesig
     objective_weights: {capacity_match: 1, frl_dissimilarity: 1}
     constraints:
       frl_dev: -1
@@ -297,3 +147,4 @@ matching:
   enabled: true
   config: ../../../assignment/configs/attendance_areas/restrictive_aa_sib_nodesig_2627.yaml
   compute_stage_assignments: false
+  policies: all

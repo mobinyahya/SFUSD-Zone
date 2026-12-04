@@ -121,6 +121,15 @@ class MatchingRunConfig:
     #: Folder under ``execution.output_dir`` the assignments are written to, so
     #: one sweep's zonings can be matched under several assignment configs.
     assignment_dir: str = "assignments"
+    #: ``own``: a run optimized for one ``matching_policy`` is matched under
+    #: that policy alone. ``all``: every run is matched under every policy of
+    #: the matching config, whatever it was optimized for.
+    policies: str = "own"
+    #: Assignment-filter overrides to match each run in, besides none: every
+    #: entry is one more evaluation of the same zoning, in the run's data with
+    #: these ``overrides.filters.assignment`` keys replaced (e.g. another
+    #: ``student_population``). Empty: the run's own data only.
+    evaluate_in: tuple[tuple[tuple[str, Any], ...], ...] = ()
 
     @classmethod
     def from_dict(
@@ -142,11 +151,27 @@ class MatchingRunConfig:
                 "matching.assignment_dir must be a single folder name under "
                 f"execution.output_dir, not {assignment_dir!r}."
             )
+        policies = str(raw.get("policies", "own"))
+        if policies not in {"own", "all"}:
+            raise ValueError("matching.policies must be 'own' or 'all'.")
+        evaluate_in = raw.get("evaluate_in") or []
+        if not isinstance(evaluate_in, list) or not all(
+            isinstance(entry, Mapping) and entry for entry in evaluate_in
+        ):
+            raise ValueError(
+                "matching.evaluate_in must be a list of non-empty maps of "
+                "assignment filter overrides."
+            )
+        frozen = tuple(tuple(sorted(dict(entry).items())) for entry in evaluate_in)
+        if len(set(frozen)) != len(frozen):
+            raise ValueError("matching.evaluate_in repeats an entry.")
         return cls(
             enabled=bool(raw.get("enabled", False)),
             config=config,
             compute_stage_assignments=bool(raw.get("compute_stage_assignments", False)),
             assignment_dir=assignment_dir,
+            policies=policies,
+            evaluate_in=frozen,
         )
 
 

@@ -309,23 +309,46 @@ def assignment_targets(
                 for stage in load_manifest(root).get("stages", [])
             )
         # A run optimized for one matching policy is matched under that policy
-        # alone; one without is matched under every policy of the config.
+        # alone (unless matching.policies is "all"); one without is matched
+        # under every policy of the config.
         policy = task.config.get("matching_policy")
+        if matching.policies == "all":
+            policy = None
+        evaluations = [("", task.config["data"])] + [
+            (f"-{evaluation_label(entry)}", evaluation_data(task.config["data"], entry))
+            for entry in matching.evaluate_in
+        ]
         for suffix, folder, level in folders:
-            targets.append(
-                {
-                    "id": f"{task.task_id}-{suffix}",
-                    **({"policies": [policy]} if policy is not None else {}),
-                    "zone_file": str((folder / GENERATED_ZONE_FILENAME).resolve()),
-                    "skip_marker": str((folder / SKIP_MARKER_FILENAME).resolve()),
-                    "zone_building_blocks": zone_building_blocks(
-                        LevelSpec.parse(level).unit
-                    ),
-                    "geography_vintage": vintage,
-                    "data": copy.deepcopy(task.config["data"]),
-                }
-            )
+            for label, data in evaluations:
+                targets.append(
+                    {
+                        "id": f"{task.task_id}-{suffix}{label}",
+                        **({"policies": [policy]} if policy is not None else {}),
+                        "zone_file": str((folder / GENERATED_ZONE_FILENAME).resolve()),
+                        "skip_marker": str((folder / SKIP_MARKER_FILENAME).resolve()),
+                        "zone_building_blocks": zone_building_blocks(
+                            LevelSpec.parse(level).unit
+                        ),
+                        "geography_vintage": vintage,
+                        "data": copy.deepcopy(data),
+                    }
+                )
     return targets
+
+
+def evaluation_label(entry: tuple[tuple[str, Any], ...]) -> str:
+    """Target-id label of one ``matching.evaluate_in`` entry: ``eval_<values>``."""
+    return "eval_" + "_".join(str(value) for _key, value in entry)
+
+
+def evaluation_data(
+    data: Mapping[str, Any], entry: tuple[tuple[str, Any], ...]
+) -> dict:
+    """``data`` with the entry's assignment filters replaced."""
+    out = copy.deepcopy(dict(data))
+    filters = out.setdefault("overrides", {}).setdefault("filters", {})
+    filters.setdefault("assignment", {}).update(dict(entry))
+    return out
 
 
 def run_ready_assignments(
@@ -514,6 +537,13 @@ def _matching_identity(task: BenchmarkTask, matching: MatchingRunConfig) -> dict
         "matching_config": str(config_path),
         "matching_config_sha256": _file_sha256(config_path),
         "compute_stage_assignments": bool(matching.compute_stage_assignments),
+        # Only when set, so markers written before these options still match.
+        **({"policies": matching.policies} if matching.policies != "own" else {}),
+        **(
+            {"evaluate_in": [dict(entry) for entry in matching.evaluate_in]}
+            if matching.evaluate_in
+            else {}
+        ),
     }
 
 

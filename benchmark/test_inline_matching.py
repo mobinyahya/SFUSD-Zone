@@ -20,7 +20,9 @@ from assignment.student_assignment.market_generator.school_choice_market_generat
 )
 from benchmark.assignment import (
     MATCHING_COMPLETE_FILENAME,
+    _matching_identity,
     aggregate_matching_metrics,
+    assignment_targets,
     clear_assignment_targets,
     matching_complete,
     matching_dir,
@@ -162,7 +164,7 @@ def _citywide(config_name: str, value: float, extra: bool = False) -> pd.DataFra
         {
             "config_name": [config_name],
             "Dissimilarity (FRL)": [value],
-            "Label": ["a, quoted \"label\""],
+            "Label": ['a, quoted "label"'],
         }
     )
     if extra:
@@ -272,7 +274,9 @@ def test_aggregation_rebuilds_matching_reports_only_when_asked(tmp_path):
     aggregate_results(str(tmp_path), summary_csv="summary.csv")
     assert not (tmp_path / "assignments").exists()
 
-    aggregate_results(str(tmp_path), summary_csv="summary.csv", matching_dir="assignments")
+    aggregate_results(
+        str(tmp_path), summary_csv="summary.csv", matching_dir="assignments"
+    )
     assert (tmp_path / "assignments/aggregate_metrics/metrics_citywide.csv").is_file()
     assert (tmp_path / "summary.csv").is_file()
 
@@ -301,3 +305,87 @@ def test_an_allocation_matching_phase_is_timed_in_the_run_folder(
     record = load_phase_timings(task.output_dir)["phases"]["match"]
     assert record["status"] == "COMPLETE"
     assert "phase task=abc phase=match status=COMPLETE" in capsys.readouterr().out
+
+
+EVAL_DATA = {"scenario": "attendance-areas-2627", "overrides": {}}
+
+
+def _eval_task(root: Path) -> BenchmarkTask:
+    task = _task(root, "run", policy="Con1")
+    task.config["data"] = {"scenario": "attendance-areas-2627", "overrides": {}}
+    return task
+
+
+def test_policies_all_matches_a_policy_run_under_every_policy(tmp_path):
+    task = _eval_task(tmp_path)
+    own = MatchingRunConfig(enabled=True, config=str(ASSIGNMENT_CONFIG))
+    every = MatchingRunConfig.from_dict(
+        {"enabled": True, "config": str(ASSIGNMENT_CONFIG), "policies": "all"}
+    )
+
+    own_targets = assignment_targets([task], own, planned_stages=False)
+    every_targets = assignment_targets([task], every, planned_stages=False)
+
+    assert own_targets[0]["policies"] == ["Con1"]
+    assert "policies" not in every_targets[0]
+
+
+def test_evaluate_in_adds_one_target_per_assignment_override(tmp_path):
+    task = _eval_task(tmp_path)
+    matching = MatchingRunConfig.from_dict(
+        {
+            "enabled": True,
+            "config": str(ASSIGNMENT_CONFIG),
+            "evaluate_in": [
+                {"student_population": "applicant"},
+                {"student_population": "enrolled"},
+            ],
+        }
+    )
+
+    targets = assignment_targets([task], matching, planned_stages=False)
+
+    assert [target["id"] for target in targets] == [
+        "run-root",
+        "run-root-eval_applicant",
+        "run-root-eval_enrolled",
+    ]
+    assert targets[0]["data"] == EVAL_DATA
+    for target, population in zip(targets[1:], ["applicant", "enrolled"]):
+        assert target["zone_file"] == targets[0]["zone_file"]
+        assert target["policies"] == ["Con1"]
+        filters = target["data"]["overrides"]["filters"]["assignment"]
+        assert filters["student_population"] == population
+    # The run's own data is left untouched.
+    assert task.config["data"] == EVAL_DATA
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"policies": "some"},
+        {"evaluate_in": {"student_population": "applicant"}},
+        {"evaluate_in": [{}]},
+        {"evaluate_in": [{"student_population": "a"}, {"student_population": "a"}]},
+    ],
+)
+def test_matching_options_are_validated(raw):
+    with pytest.raises(ValueError):
+        MatchingRunConfig.from_dict({"enabled": True, "config": "x.yaml", **raw})
+
+
+def test_evaluation_options_change_the_matching_identity(tmp_path):
+    task = _task(tmp_path, "run", policy="Con1")
+    base = {"enabled": True, "config": str(ASSIGNMENT_CONFIG)}
+    plain = _matching_identity(task, MatchingRunConfig.from_dict(base))
+    every = _matching_identity(
+        task, MatchingRunConfig.from_dict({**base, "policies": "all"})
+    )
+    more = _matching_identity(
+        task,
+        MatchingRunConfig.from_dict(
+            {**base, "evaluate_in": [{"student_population": "applicant"}]}
+        ),
+    )
+    assert "policies" not in plain and "evaluate_in" not in plain
+    assert len({str(plain), str(every), str(more)}) == 3
