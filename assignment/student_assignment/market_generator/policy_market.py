@@ -191,6 +191,8 @@ def _reserve_settings(value, config) -> bool:
         return False
     if "num_categories" not in value and "thresholds" not in value:
         return False
+    if not isinstance(value.get("language_programs", False), bool):
+        return False
     # Zone-share reserves size each zone's pools by its class shares, which
     # change with the zoning: only fixed fractions are modelled.
     fraction = value.get("reserve_fraction", -1)
@@ -302,7 +304,8 @@ _SHARED_WHITELIST: dict[str, tuple[str, Callable]] = {
     ),
     "reserve-settings": (
         "with reserves: column, num_categories or thresholds, lower_disadvantaged "
-        "and a reserve_fraction (not zone-share reserves)",
+        "and a reserve_fraction (not zone-share reserves); language_programs, "
+        "if given, true or false",
         _reserve_settings,
     ),
     "citywide-reserve-ratios": ("any", _always),
@@ -1037,6 +1040,21 @@ def build_policy_market(
     )
 
 
+def reserved_program_types(reserve_settings: Mapping) -> frozenset[str]:
+    """The program types that hold reserves under ``reserve-settings``.
+
+    GE alone by default; ``language_programs: true`` adds every language
+    pathway (``LANGUAGE_PATHWAYS``: immersion, biliteracy and newcomer
+    programs). Special-education programs never reserve.
+    """
+    from ..definitions.constants import LANGUAGE_PATHWAYS
+
+    value = (reserve_settings or {}).get("language_programs", False)
+    if not isinstance(value, bool):
+        raise ValueError("reserve-settings.language_programs must be true or false.")
+    return frozenset({"GE"} | (LANGUAGE_PATHWAYS if value else set()))
+
+
 def _reserves(config, frame, program_table, citywide_schools):
     """Reserve classes and fractions, as ``GuardrailSetup`` sizes them.
 
@@ -1044,9 +1062,12 @@ def _reserves(config, frame, program_table, citywide_schools):
     values take the mean); every GE program -- or every citywide-school GE
     program under ``citywide_only`` -- reserves ``reserve_fraction``; and
     citywide-school GE programs take ``citywide-reserve-ratios`` unless
-    ``citywide-separate-reserves`` is off. Without reserves (``guard-rails:
-    -1``) everyone is class 0 of 1. Zone-share reserves (no
-    ``reserve_fraction``) give ``None`` fractions.
+    ``citywide-separate-reserves`` is off. With ``language_programs: true``
+    every language-pathway program reserves too, as a GE program at its school
+    would, and ``citywide_only`` keeps them all: language seats are citywide
+    seats wherever they are. Without reserves (``guard-rails: -1``) everyone is
+    class 0 of 1. Zone-share reserves (no ``reserve_fraction``) give ``None``
+    fractions.
     """
     n = len(frame)
     if int(config["guard-rails"]) == -1:
@@ -1087,17 +1108,21 @@ def _reserves(config, frame, program_table, citywide_schools):
     citywide = {int(value) for value in citywide_schools}
     separate = config["citywide-separate-reserves"]
     citywide_only = settings.get("citywide_only", False)
+    reserved_types = reserved_program_types(settings)
     fractions = {}
     for program_id, school_id in zip(
         program_table["program_id"], program_table["school_id"], strict=True
     ):
         parts = str(program_id).split("-")
-        if len(parts) < 2 or parts[1] != "GE":
+        if len(parts) < 2 or parts[1] not in reserved_types:
             continue
-        citywide_ge = int(school_id) in citywide
-        if separate and citywide_ge:
+        at_citywide_school = int(school_id) in citywide
+        # Language seats are citywide seats at every school, so citywide_only
+        # keeps every language program's reserve.
+        citywide_seats = at_citywide_school or parts[1] != "GE"
+        if separate and at_citywide_school:
             fractions[str(program_id)] = ratios
-        elif citywide_ge or not citywide_only:
+        elif citywide_seats or not citywide_only:
             fractions[str(program_id)] = fraction
     return classes, num_classes, strict, fractions
 

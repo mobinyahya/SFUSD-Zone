@@ -8,6 +8,7 @@
 import numpy as np
 import pandas as pd
 
+from ..market_generator.policy_market import reserved_program_types
 from .da_with_guardrails import DAwithGuards
 
 
@@ -153,14 +154,15 @@ class GuardrailSetup:
             )
         return zone_frac.reindex(columns=range(num_classes), fill_value=0.0)
 
-    def _citywide_ge_program_ids(self):
+    def _citywide_ge_program_ids(self, program_types=frozenset({"GE"})):
         # Citywide is the school table's category, which a selected capacity
         # scenario may set (loaders.tables.apply_school_category_scenario).
+        # The reserved programs (``program_types``) at citywide schools.
         citywide_schools = {int(school) for school in self.schools.citywide_schools}
         program_ids = []
         for program_id, programno in self.programs.indices.items():
             parts = str(program_id).split("-")
-            if len(parts) < 2 or parts[1] != "GE":
+            if len(parts) < 2 or parts[1] not in program_types:
                 continue
             try:
                 school_id = int(parts[0])
@@ -184,10 +186,25 @@ class GuardrailSetup:
             )
         self.program_reserve_frac = np.zeros((self.num_programs, self.num_classes))
 
+        # GE alone by default; reserve-settings.language_programs adds every
+        # language pathway, reserving as a GE program at its school would.
+        reserved_types = reserved_program_types(reserve_settings)
+        if reserve_frac == -1 and reserved_types != {"GE"}:
+            raise ValueError(
+                "reserve-settings.language_programs needs a reserve_fraction: "
+                "zone-share reserves size only zone-owned GE programs."
+            )
         all_programs_ids = range(self.num_programs)
-        citywide_program_ids = self._citywide_ge_program_ids()
+        citywide_program_ids = self._citywide_ge_program_ids(reserved_types)
         if citywide_only:
-            all_programs_ids = citywide_program_ids
+            # Citywide seats: every reserved program at a citywide school, and
+            # every language program anywhere (language seats are citywide).
+            language_ids = [
+                j
+                for j in range(self.num_programs)
+                if self.programs.program_type.iloc[j] in reserved_types - {"GE"}
+            ]
+            all_programs_ids = sorted(set(citywide_program_ids) | set(language_ids))
 
         # Check if we should use separate reserves for citywide schools (defaults to True)
         use_citywide_separate_reserves = self.market.config.get(
@@ -200,12 +217,7 @@ class GuardrailSetup:
         prog_type = self.programs.program_type
 
         for j in all_programs_ids:
-            if (
-                prog_type.iloc[j] == "GE"
-                # TODO: add option in config to toggle on/off
-                # or prog_type.iloc[j].endswith("N")
-                # or prog_type.iloc[j].endswith("E")
-            ):
+            if prog_type.iloc[j] in reserved_types:
                 if reserve_frac != -1:
                     self.program_reserve_frac[j, :] = reserve_frac
                 elif hasattr(self, "student2zone"):

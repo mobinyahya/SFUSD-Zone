@@ -148,15 +148,38 @@ def _assert_reserves_match(market, policy_market, prefs, label):
         guard.classOfStudent, policy_market.reserve_classes, err_msg=label
     )
     assert guard.num_classes == policy_market.num_classes
+    # Every program, so a reserve at a language or special program is compared
+    # too (none holds one unless reserve-settings.language_programs is on).
     for j, program_id in enumerate(policy_market.program_ids):
-        if program_id.split("-")[1] != "GE":
-            continue
         expected = guard.program_reserve_frac[j]
         np.testing.assert_array_equal(
             policy_market.reserve_fractions.get(program_id, np.zeros_like(expected)),
             expected,
             err_msg=f"{label}: {program_id}",
         )
+
+
+def _assert_language_reserves_match(market, config, tmp_path, label, extra=None):
+    """The policy with reserve-settings.language_programs on: both paths agree,
+    and language programs now hold the reserves."""
+    config = copy.deepcopy(config)
+    config["reserve-settings"] = {
+        **config["reserve-settings"],
+        "language_programs": True,
+        **(extra or {}),
+    }
+    market.reconfigure(config, str(tmp_path), write_config=False)
+    assert not pm.unmodelled_policy_settings(market.config, "simulator"), label
+    own = _simulate(market, shared=False)
+    shared = _simulate(market, shared=True)
+    _assert_identical(shared, own, label)
+    policy_market = market.policy_market()
+    _assert_reserves_match(market, policy_market, shared["prefs"], label)
+    language = pm.reserved_program_types(config["reserve-settings"]) - {"GE"}
+    assert any(
+        program_id.split("-")[1] in language
+        for program_id in policy_market.reserve_fractions
+    ), label
 
 
 @pytest.mark.real_data
@@ -235,6 +258,12 @@ def test_policy_market_reproduces_the_simulator(data_name, tmp_path):
                 np.testing.assert_array_equal(
                     getattr(applied, field), own[key], err_msg=f"{label}: {field}"
                 )
+            if market.config["guard-rails"] != -1:
+                # DC at GE + language, and "DC citywide all" (citywide seats).
+                for extra in ({}, {"citywide_only": True}):
+                    _assert_language_reserves_match(
+                        market, by_policy[policy], tmp_path, f"{label}+language{extra}", extra
+                    )
 
 
 # -- the utility model -----------------------------------------------------------
