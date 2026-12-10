@@ -83,6 +83,31 @@ def load_planning_area_geometry(
     return cached_table(scenario, key, lambda: _build_geometry(scenario, role))
 
 
+#: The optional layer of ``planning_areas.gpkg`` listing the manual edges: PA
+#: pairs that share no boundary but are joined anyway (the Bay Bridge to
+#: Treasure Island once the island is its own PA). Columns ``a``, ``b``.
+MANUAL_EDGE_LAYER = "manual_edges"
+
+
+def load_planning_area_manual_edges(
+    scenario: DataScenario, group: str = "optimization"
+) -> list[tuple[int, int]]:
+    """The layer's manual edges, ``[]`` when it has none (the 2026-11-17 one).
+
+    They live in the planning-area file itself, so the source that keys every
+    graph and table built from it also keys them.
+    """
+    from pyogrio import list_layers
+
+    path = scenario.source(planning_area_role(group)).path
+    if MANUAL_EDGE_LAYER not in {str(name) for name, _ in list_layers(path)}:
+        return []
+    frame = gpd.read_file(path, layer=MANUAL_EDGE_LAYER)
+    return sorted(
+        tuple(sorted((int(a), int(b)))) for a, b in zip(frame["a"], frame["b"], strict=True)
+    )
+
+
 def _build_geometry(scenario: DataScenario, role: str) -> gpd.GeoDataFrame:
     source = scenario.source(role)
     frame = gpd.read_file(source.path)
@@ -218,6 +243,8 @@ __all__ = [
     "has_planning_areas",
     "is_planning_area_id",
     "load_planning_area_geometry",
+    "load_planning_area_manual_edges",
+    "MANUAL_EDGE_LAYER",
     "match_points_to_planning_areas",
     "planning_area_role",
 ]

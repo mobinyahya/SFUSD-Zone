@@ -763,6 +763,30 @@ files:
     path: shapefiles/planning_areas_2026-11-17/unit/adjacency_matrix_planning_area.csv
     root: data
     classification: internal
+  # FLO's 2026-12-09 revision (SFUSD_Updated_Planning_Areas.shp): 93 of the 284
+  # polygons redrawn, 30 of them now across 2013 attendance-area lines (each
+  # labelled with one school), and Treasure/Yerba Buena Islands their own PAs,
+  # joined to the Embarcadero by the gpkg's manual_edges layer (the Block
+  # graph's Bay Bridge edges). Same builder, School_Cod looked up by name.
+  # Selected per run with overrides.sources (no bundle binds them).
+  planning_areas.2026_12_09:
+    path: shapefiles/planning_areas_2026-12-09/unit/planning_areas.gpkg
+    root: data
+    classification: internal
+  planning_areas.adjacency.2026_12_09:
+    path: shapefiles/planning_areas_2026-12-09/unit/adjacency_matrix_planning_area.csv
+    root: data
+    classification: internal
+  # The same with Golden Gate Park (2010 tract 980300, 4.47 km2 of PA land)
+  # cut out first, so no PA, and no zone, connects across the park.
+  planning_areas.2026_12_09_ggp:
+    path: shapefiles/planning_areas_2026-12-09/unit_ggp/planning_areas.gpkg
+    root: data
+    classification: internal
+  planning_areas.adjacency.2026_12_09_ggp:
+    path: shapefiles/planning_areas_2026-12-09/unit_ggp/adjacency_matrix_planning_area.csv
+    root: data
+    classification: internal
   # The same planning areas approximated by whole Census blocks, one crosswalk
   # per vintage (same ids as above), built from planning_areas.gpkg by
   # analysis/data_prep/build_planning_area_crosswalk.py. The Block_PA level
@@ -1029,6 +1053,12 @@ capacity_scenarios:
   ideal_star_king_w2w_10_23_26:
     source: capacity.sfusd.2627
   ideal_baseline_nov_13_2026:
+    source: capacity.sfusd.2627
+  # The Nov 13 baseline with Bessie Carmichael (449) an attendance-area school:
+  # its 88 citywide K seats (66 GE + 22 FIL FLES) become 88 attendance-area GE
+  # seats (SFUSD request, 2026-12-09). Converted from a tab derived from the
+  # Nov 13 one (capacity_management/derived/).
+  ideal_baseline_bessie_ge_dec_9_2026:
     source: capacity.sfusd.2627
   webster_plus_66_ge_2324:
     year: "2324"

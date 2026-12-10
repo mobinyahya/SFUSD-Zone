@@ -39,6 +39,12 @@ OPTIMIZATION_SOURCE_ROLES = (
     "optimization.centroids",
     "optimization.manual_edges",
 )
+PLANNING_AREA_SOURCE_ROLES = (
+    "optimization.geography.planning_areas",
+    "optimization.geography.planning_area_adjacency",
+    "optimization.planning_area_blocks",
+    "assignment.geography.planning_areas",
+)
 MNL_ASSIGNMENT_FILTERS = (
     "year",
     "grades",
@@ -500,6 +506,22 @@ def _reads_assignment_market(config: OptimizationConfig) -> bool:
     )
 
 
+def _uses_planning_areas(config: OptimizationConfig) -> bool:
+    """Whether any level the run solves on is built from the planning areas."""
+    from optimization.levels import LevelSpec
+
+    levels = list(config.levels or [])
+    levels += [
+        getattr(step, "level", None) for step in (config.steps or [])
+    ]
+    levels = [level for level in levels if level]
+    for level in levels:
+        spec = LevelSpec.parse(level)
+        if spec.unit == "PlanningArea" or spec.is_named:
+            return True
+    return False
+
+
 def _benchmark_source_manifest(
     config: OptimizationConfig, *, reads_market: bool | None = None
 ) -> dict[str, Any]:
@@ -507,6 +529,15 @@ def _benchmark_source_manifest(
     roles = [
         role for role in OPTIMIZATION_SOURCE_ROLES if _scenario_has_role(scenario, role)
     ]
+    # A run on the planning areas (PlanningArea_0, or Block_PA's crosswalk) is
+    # keyed by them, so a revised layer is a new task. Census-level runs never
+    # read them and keep their ids.
+    if _uses_planning_areas(config):
+        roles.extend(
+            role
+            for role in PLANNING_AREA_SOURCE_ROLES
+            if _scenario_has_role(scenario, role)
+        )
     if config.capacity_scenario != "programs" and _scenario_has_role(
         scenario, "optimization.capacity"
     ):

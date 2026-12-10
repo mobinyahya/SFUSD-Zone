@@ -206,11 +206,13 @@ def test_10_24_sweep_pairs_all_ideal_scenarios_and_freezes_shape(monkeypatch):
     catalog = yaml.safe_load(
         (path.parents[3] / "loaders/configs/base.yaml").read_text()
     )
-    # The 10-24 sweep predates the Nov 13 baseline: the six Aug workbook tabs.
+    # The 10-24 sweep predates the Nov 13 baseline (and the Bessie variant
+    # derived from it, 2026-12-09): the six Aug workbook tabs.
     expected = {
         s
         for s in catalog["capacity_scenarios"]
-        if s.startswith("ideal_") and s != "ideal_baseline_nov_13_2026"
+        if s.startswith("ideal_")
+        and s not in {"ideal_baseline_nov_13_2026", "ideal_baseline_bessie_ge_dec_9_2026"}
     }
     assert len(expected) == 6
     assert {task.optimization_config().capacity_scenario for task in tasks} == expected

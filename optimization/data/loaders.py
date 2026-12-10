@@ -46,6 +46,7 @@ from loaders.planning_areas import (
     PLANNING_AREA_UNIT,
     add_planning_areas,
     load_planning_area_geometry,
+    load_planning_area_manual_edges,
     planning_area_role,
 )
 from loaders.edge_overrides import load_block_edge_overrides
@@ -1039,6 +1040,11 @@ def load_centroid_schools(
         aliases.get(int(school_id), int(school_id))
         for school_id in configurations[centroids_type]
     ]
+
+
+def load_manual_planning_area_edges(cfg: IngestConfig) -> list[tuple[int, int]]:
+    """The planning-area layer's manual edges (``[]`` when it lists none)."""
+    return load_planning_area_manual_edges(cfg.data, "optimization")
 
 
 def load_manual_block_edges(cfg: IngestConfig) -> list[tuple[int, int]]:

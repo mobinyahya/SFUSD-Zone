@@ -104,6 +104,12 @@ def build_base_graph(cfg: IngestConfig, *, weight_edges: bool = False) -> nx.Gra
     if cfg.unit == "Block":
         manual_edges = loaders.load_manual_block_edges(cfg)
         apply_block_edge_overrides(G, manual_edges)
+    elif cfg.unit == "PlanningArea":
+        # Planning areas joined across water (the layer's manual_edges); the
+        # 2026-11-17 layer lists none, so its graphs are unchanged.
+        manual_edges = loaders.load_manual_planning_area_edges(cfg)
+        if manual_edges:
+            apply_block_edge_overrides(G, manual_edges)
 
     if weight_edges:
         edge_weights.assign_boundary_weights(
