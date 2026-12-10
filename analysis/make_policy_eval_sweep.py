@@ -1,0 +1,152 @@
+#!/usr/bin/env python
+"""Write a sweep that re-matches a finished sweep's final maps under new policies.
+
+Every feasible run of ``RUNS`` (an output folder with ``summary.csv``) becomes
+one task: its final zoning as ``hint_zoning``, scored unchanged
+(``recom_iterations: 0``) in the run's own data (planning-area layer and
+market), and matched under every policy of ``--matching-config``
+(``matching.policies: all``). Today's 2013 attendance areas are added on the
+2026-11-17 planning areas, where every PA lies inside one 2013 area, in the
+Nov 13 market (``--status-quo``).
+
+Usage::
+
+    uv run python analysis/make_policy_eval_sweep.py \\
+        /soalnas/share/data/school_choice/local_runs/attendance_areas_12-10_planning_areas \\
+        --matching-config assignment/configs/attendance_areas/dcet_nodesig_2627.yaml \\
+        --name attendance_areas_12-10_dcet \\
+        --output benchmark/configs/attendance_areas/12-10_dcet.yaml
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+from pathlib import Path
+
+import yaml
+
+STATUS_QUO_DATA = {
+    "scenario": "attendance-areas-2627",
+    "overrides": {
+        "filters": {
+            group: {
+                "capacity_scenario": "ideal_baseline_nov_13_2026",
+                "student_population": "applied_or_enrolled",
+            }
+            for group in ("optimization", "assignment")
+        }
+    },
+}
+SCORE = {
+    "objective_weights": {"capacity_match": 1, "frl_dissimilarity": 1},
+    "constraints": {
+        "frl_dev": -1,
+        "racial_dev": -1,
+        "overage": -1,
+        "shortage": -1,
+        "max_distance": float("inf"),
+        "boundary_prop": -1,
+        "min_zone_residents": -1,
+    },
+    "steps": [
+        {
+            "name": "evaluate",
+            "level": "PlanningArea_0",
+            "method": "recom",
+            "objective": "weighted_sum",
+            "time_limit": 60,
+            "options": {"workers": 1, "recom_iterations": 0},
+        }
+    ],
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("runs", type=Path)
+    parser.add_argument("--matching-config", type=Path, required=True)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, help="default: next to RUNS")
+    parser.add_argument(
+        "--matching-policy",
+        default="restrictive_aa_sib_no_ctip_nodesig",
+        help="the market each map is scored in (the sweep's optimization policy)",
+    )
+    parser.add_argument("--no-status-quo", action="store_true")
+    args = parser.parse_args()
+
+    by_data: dict[str, dict] = {}
+    with (args.runs / "summary.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    for row in rows:
+        if row["status"] not in {"OPTIMAL", "FEASIBLE"}:
+            continue
+        zonings = Path(row["path"]) / "zonings.json.xz"
+        if not zonings.is_file():
+            zonings = args.runs / row["rel_path"] / "zonings.json.xz"
+        data = json.loads(row["config_data"])
+        key = json.dumps(data, sort_keys=True)
+        entry = by_data.setdefault(key, {"data": data, "maps": []})
+        entry["maps"].append(str(zonings))
+    tasks = [
+        {"seed": 1, "data": entry["data"], "hint_zoning": sorted(entry["maps"]), **SCORE}
+        for entry in by_data.values()
+    ]
+    if not args.no_status_quo:
+        tasks.append(
+            {"seed": 1, "data": STATUS_QUO_DATA, "hint_zoning": "attendance_areas", **SCORE}
+        )
+    output_dir = args.output_dir or args.runs.parent / args.name
+    matching = os.path.relpath(args.matching_config.resolve(), args.output.resolve().parent)
+    sweep = {
+        "name": args.name,
+        "mode": "run",
+        "optimization_defaults": {
+            "centroids_type": "all",
+            "hints": "voronoi",
+            "workers": 1,
+            "save_solver_logs": False,
+            "save_solver_progress": False,
+            "mid_preference_source": "stated",
+            "capacity_match_unassigned_weight": 1,
+            "capacity_match_designated_weight": 0,
+            "matching_policy": args.matching_policy,
+        },
+        "tasks": tasks,
+        "execution": {
+            "output_dir": str(output_dir),
+            "skip_existing": True,
+            "rerun_failed": True,
+            "sequential": False,
+        },
+        "metrics": {
+            "strict": True,
+            "compute_stage_metrics": False,
+            "summary_csv": "summary.csv",
+            "stages_csv": "stages.csv",
+        },
+        "visualization": {"enabled": False},
+        "matching": {
+            "enabled": True,
+            "config": matching,
+            "compute_stage_assignments": False,
+            "policies": "all",
+        },
+    }
+    header = (
+        f"# Generated by analysis/make_policy_eval_sweep.py from {args.runs}:\n"
+        f"# {sum(len(e['maps']) for e in by_data.values())} final maps"
+        f"{'' if args.no_status_quo else ' + today' + chr(39) + 's attendance areas'},"
+        f" matched under every policy of {args.matching_config}.\n"
+    )
+    args.output.write_text(header + yaml.safe_dump(sweep, sort_keys=False), encoding="utf-8")
+    print(f"wrote {args.output}: {len(tasks)} task blocks, "
+          f"{sum(len(e['maps']) for e in by_data.values())} maps")
+
+
+if __name__ == "__main__":
+    main()

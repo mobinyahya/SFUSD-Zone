@@ -1,0 +1,42 @@
+# DC/ET policy simulations (SFUSD 2026-12): six designation-off policies, a
+# baseline and one toggle at a time (policy_configs/dcet_*.yaml):
+#   dcet_base            CTIP (ctip1), DC on every citywide seat, FRL categories
+#   dcet_no_ctip         CTIP off
+#   dcet_new_ctip        CTIP from the 2024 Equity Tiebreaker blocks
+#   dcet_no_dc           no Diversity Category reserves
+#   dcet_dc_citywide_ge  DC at the citywide schools' GE programs only
+#   dcet_income_dc       categories from block median household income
+#
+# Matching config of benchmark/configs/attendance_areas/12-10_dcet.yaml, where
+# each map replaces Con1 and the task's data replaces the data block below.
+# Run on its own it scores today's 2013 map.
+
+data:
+  scenario: attendance-areas-2627
+  overrides: {}
+iterations:
+  start: 0
+  end: 25
+paths:
+  assignment-folder: /soalnas/share/data/school_choice/local_runs/attendance_areas/dcet_nodesig_2627/assignments
+output_dir: /soalnas/share/data/school_choice/local_runs/attendance_areas/dcet_nodesig_2627/
+random-seed: 2023
+export-aggregate-metrics: true
+export-local-metrics: true
+metric-workers: 1
+export_heatmaps: true
+reuse_assignments: true
+
+r1-only: true
+save-assignment: true
+subconfigs:
+- dcet_base
+- dcet_no_ctip
+- dcet_new_ctip
+- dcet_no_dc
+- dcet_dc_citywide_ge
+- dcet_income_dc
+utility-model:
+  enable: false
+  designate-lp-for-all: false
+  list-length: "7"   # required by the schema; inert while disabled

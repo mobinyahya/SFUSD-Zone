@@ -1,0 +1,57 @@
+# DC/ET policy simulations (SFUSD 2026-12, evaluation only): new CTIP.
+#
+# Baseline: restrictive attendance areas with sibling access, designation off,
+# CTIP on the current data (ctip-options [1]: the student file's ctip1),
+# Diversity Category reserves on every citywide seat -- the citywide schools'
+# GE programs and every language program, wherever it is (reserve-settings
+# citywide_only + language_programs) -- with FRL categories. Every other
+# dcet_* policy changes one toggle: CTIP from the 2024 Equity Tiebreaker blocks (ctip-options [new_ctip]).
+#
+# Categories: the student's freelunch_prob (FRL) or block median household
+# income (Income), split at the district median. Category 0 is the lower-SES
+# half ("low-income" in the reports): for FRL that is the higher-FRL half
+# (lower_disadvantaged: false), for Income the lower-income half (true).
+# Citywide schools' GE seats reserve citywide-reserve-ratios ([0.57, 0.43],
+# 57% to category 0); language programs at attendance-area schools reserve
+# reserve_fraction [0.5, 0.5]. Reserves are soft (guard-rails 0).
+
+assignment-algorithm: DA
+ctip-options:
+- new_ctip
+
+restrict-zone: true
+guard-rails: 0
+reserve-settings: {
+  "column": "freelunch_prob",
+  "thresholds": "percentile:50",
+  "lower_disadvantaged": false,
+  "reserve_fraction": [0.5, 0.5],
+  "citywide_only": true,
+  "language_programs": true
+  }
+soft_reserve_boost: 64
+citywide-separate-reserves: true
+citywide-reserve-ratios: [0.57, 0.43]
+non_designation_boost: 128
+
+policies:
+- Con1
+
+priority-weights:
+  promote: 1024
+  ctip: 8
+  sibling: 16
+  zone: 4
+  language-programs:
+    lp-sibling: 16
+    lp: 8
+    sibling: 4
+    ctip: 2
+
+add_aa_schools: true
+sibling-access: true
+tk-access: false
+designate: false
+zone-building-blocks: 'attendance_area'
+ties-options:
+- MTB
