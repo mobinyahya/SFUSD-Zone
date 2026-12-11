@@ -1,0 +1,134 @@
+# 12-10b on Census blocks: the 12-10b sweep (12-10b_planning_areas.yaml: the
+# same capacities, population, two stages, weights, seeds, constraints and
+# evaluation) with Block_3 (~575 nodes) and Block_2 (~1,170 nodes) in place of
+# FLO's planning areas, which play no part here.
+#
+# One geometry only: the Golden Gate Park cut exists only as a planning-area
+# layer (planning_areas.*_ggp), so these zones may connect across the park as
+# 12-10b's "as delivered" maps may.
+#
+# tasks: 2 levels x 10 seeds x 5 FRL weights = 100 optimizations,
+# 100 x 4 = 400 matched evaluations.
+#
+# Run: uv run python -m benchmark.slurm submit --config benchmark/configs/attendance_areas/12-10b_blocks.yaml
+
+name: attendance_areas_12-10b_blocks
+mode: run
+
+optimization_defaults:
+  centroids_type: all
+  hints: voronoi
+  workers: 1
+  save_solver_logs: false
+  save_solver_progress: false
+  mid_preference_source: stated
+  capacity_match_unassigned_weight: 1
+  capacity_match_designated_weight: 0
+  matching_policy: restrictive_aa_sib_no_ctip_nodesig
+  keep_centroid_radius: 0
+  centroid_neighbor_radius: 0
+  constraints:
+    frl_dev: -1
+    racial_dev: -1
+    overage: 0.10
+    shortage: 0.10
+    max_distance: .inf
+    boundary_prop: -1
+    min_zone_residents: 20
+
+sweep:
+  data:
+    - scenario: attendance-areas-2627
+      overrides:
+        filters:
+          optimization: {capacity_scenario: ideal_baseline_bessie_ge_dec_9_2026, student_population: applied_or_enrolled}
+          assignment: {capacity_scenario: ideal_baseline_bessie_ge_dec_9_2026, student_population: applied_or_enrolled}
+
+tasks:
+  - seed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    objective_weights:
+      - {capacity_match: 1, frl_dissimilarity: 0}
+      - {capacity_match: 1, frl_dissimilarity: 10}
+      - {capacity_match: 1, frl_dissimilarity: 30}
+      - {capacity_match: 1, frl_dissimilarity: 50}
+      - {capacity_match: 1, frl_dissimilarity: 100}
+    steps:
+      - name: unassigned
+        level: Block_3
+        method: recom
+        objective: weighted_sum
+        time_limit: 600
+        constraints: {overage: -1, shortage: -1}
+        options:
+          workers: 1
+          recom_iterations: -1
+          recom_burst_length: 25
+          recom_weights: hedge
+          recom_tree_sampler: random_mst
+          recom_closer_contiguity: true
+          hints: voronoi
+      - name: compactness
+        level: Block_3
+        method: cp_bool
+        objective: boundary_perimeter
+        time_limit: 600
+        capacity_reference: unassigned
+        constraints: {frl_reference_dev: 0.10}
+        inputs:
+          - {source: previous, mode: assign, select: interior, radius: 0}
+          - {source: previous, mode: hint, select: boundary, radius: 0}
+
+  - seed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    objective_weights:
+      - {capacity_match: 1, frl_dissimilarity: 0}
+      - {capacity_match: 1, frl_dissimilarity: 10}
+      - {capacity_match: 1, frl_dissimilarity: 30}
+      - {capacity_match: 1, frl_dissimilarity: 50}
+      - {capacity_match: 1, frl_dissimilarity: 100}
+    steps:
+      - name: unassigned
+        level: Block_2
+        method: recom
+        objective: weighted_sum
+        time_limit: 600
+        constraints: {overage: -1, shortage: -1}
+        options:
+          workers: 1
+          recom_iterations: -1
+          recom_burst_length: 25
+          recom_weights: hedge
+          recom_tree_sampler: random_mst
+          recom_closer_contiguity: true
+          hints: voronoi
+      - name: compactness
+        level: Block_2
+        method: cp_bool
+        objective: boundary_perimeter
+        time_limit: 600
+        capacity_reference: unassigned
+        constraints: {frl_reference_dev: 0.10}
+        inputs:
+          - {source: previous, mode: assign, select: interior, radius: 0}
+          - {source: previous, mode: hint, select: boundary, radius: 0}
+
+execution:
+  output_dir: '/soalnas/share/data/school_choice/local_runs/attendance_areas_12-10b_blocks'
+  skip_existing: true
+  rerun_failed: true
+  sequential: false
+
+metrics:
+  strict: true
+  compute_stage_metrics: false
+  summary_csv: 'summary.csv'
+  stages_csv: 'stages.csv'
+
+visualization:
+  enabled: true
+  stages: final
+
+matching:
+  enabled: true
+  config: ../../../assignment/configs/attendance_areas/restrictive_aa_sib_nodesig_2627.yaml
+  compute_stage_assignments: false
+  policies: all
