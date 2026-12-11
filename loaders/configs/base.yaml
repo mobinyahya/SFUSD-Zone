@@ -787,6 +787,26 @@ files:
     path: shapefiles/planning_areas_2026-12-09/unit_ggp/adjacency_matrix_planning_area.csv
     root: data
     classification: internal
+  # FLO's 2026-12-10 revision (SFUSD_Planning_Areas_12_10_26.shp): 42 of the
+  # 12-09 file's polygons redrawn (285 rows, 275 PAs after slivers), built the
+  # same way (School_Cod by name, Bay Bridge manual edges).
+  planning_areas.2026_12_10:
+    path: shapefiles/planning_areas_2026-12-10/unit/planning_areas.gpkg
+    root: data
+    classification: internal
+  planning_areas.adjacency.2026_12_10:
+    path: shapefiles/planning_areas_2026-12-10/unit/adjacency_matrix_planning_area.csv
+    root: data
+    classification: internal
+  # The same with Golden Gate Park cut out first.
+  planning_areas.2026_12_10_ggp:
+    path: shapefiles/planning_areas_2026-12-10/unit_ggp/planning_areas.gpkg
+    root: data
+    classification: internal
+  planning_areas.adjacency.2026_12_10_ggp:
+    path: shapefiles/planning_areas_2026-12-10/unit_ggp/adjacency_matrix_planning_area.csv
+    root: data
+    classification: internal
   # The same planning areas approximated by whole Census blocks, one crosswalk
   # per vintage (same ids as above), built from planning_areas.gpkg by
   # analysis/data_prep/build_planning_area_crosswalk.py. The Block_PA level
