@@ -1,0 +1,104 @@
+# 12-22, Reed's maps: six 12-10b maps Irene Lo sent SFUSD (dashboard numbers
+# 862, 892, 896, 931, 939, 948), scored unchanged on FLO's 2028-29 functional
+# capacities under the same toggles as 12-22_flo_2829.yaml, so they compare with
+# its 100 maps. Nothing is redrawn: each map is a hint_zoning with zero ReCom moves.
+#
+# 6 maps x 4 policies x 4 student groups = 96 matches. Capacity match is the
+# unassigned count (designation off).
+#
+#   862 = 3b3a755f2d46, park as delivered, FRL weight 100, seed 1
+#   892 = 15e5447347d4, park cut, FRL weight 10, seed 3
+#   896 = 719e9088a4dc, park cut, FRL weight 50, seed 3
+#   931 = eb2ed122429b, park as delivered, FRL weight 50, seed 6
+#   939 = cd1f3aded013, park as delivered, FRL weight 30, seed 7
+#   948 = 8b588f62225e, park as delivered, FRL weight 100, seed 8
+#
+# Run: uv run python -m benchmark.slurm submit --config benchmark/configs/attendance_areas/12-22_flo_2829_reed_maps.yaml
+
+name: attendance_areas_12-22_flo_2829_reed_maps
+mode: run
+
+optimization_defaults:
+  centroids_type: all
+  hints: voronoi
+  workers: 1
+  save_solver_logs: false
+  save_solver_progress: false
+  mid_preference_source: stated
+  capacity_match_unassigned_weight: 1
+  capacity_match_designated_weight: 0
+  matching_policy: restrictive_aa_sib_no_ctip_nodesig
+  objective_weights: {capacity_match: 1, frl_dissimilarity: 1}
+  constraints:
+    frl_dev: -1
+    racial_dev: -1
+    overage: -1
+    shortage: -1
+    max_distance: .inf
+    boundary_prop: -1
+    min_zone_residents: -1
+  steps:
+    - name: evaluate
+      level: PlanningArea_0
+      method: recom
+      objective: weighted_sum
+      time_limit: 60
+      options: {workers: 1, recom_iterations: 0}
+
+tasks:
+  - seed: 1
+    data:
+      scenario: attendance-areas-2627
+      overrides:
+        sources:
+          optimization.geography.planning_areas: planning_areas.2026_12_10
+          optimization.geography.planning_area_adjacency: planning_areas.adjacency.2026_12_10
+          assignment.geography.planning_areas: planning_areas.2026_12_10
+        filters:
+          optimization: {capacity_scenario: flo_functional_2829_dec_10_2026, student_population: applied_or_enrolled}
+          assignment: {capacity_scenario: flo_functional_2829_dec_10_2026, student_population: applied_or_enrolled}
+    hint_zoning:
+      - /soalnas/share/data/school_choice/local_runs/attendance_areas_12-10b_planning_areas/all/seed1/frl1_racial1/overage0.1_shortage0.1/pipeline_cp_int_PlanningArea_0-PlanningArea_0_tl_60.0_3b3a755f/zonings.json.xz  # 862
+      - /soalnas/share/data/school_choice/local_runs/attendance_areas_12-10b_planning_areas/all/seed6/frl1_racial1/overage0.1_shortage0.1/pipeline_cp_int_PlanningArea_0-PlanningArea_0_tl_60.0_eb2ed122/zonings.json.xz  # 931
+      - /soalnas/share/data/school_choice/local_runs/attendance_areas_12-10b_planning_areas/all/seed7/frl1_racial1/overage0.1_shortage0.1/pipeline_cp_int_PlanningArea_0-PlanningArea_0_tl_60.0_cd1f3ade/zonings.json.xz  # 939
+      - /soalnas/share/data/school_choice/local_runs/attendance_areas_12-10b_planning_areas/all/seed8/frl1_racial1/overage0.1_shortage0.1/pipeline_cp_int_PlanningArea_0-PlanningArea_0_tl_60.0_8b588f62/zonings.json.xz  # 948
+  - seed: 1
+    data:
+      scenario: attendance-areas-2627
+      overrides:
+        sources:
+          optimization.geography.planning_areas: planning_areas.2026_12_10_ggp
+          optimization.geography.planning_area_adjacency: planning_areas.adjacency.2026_12_10_ggp
+          assignment.geography.planning_areas: planning_areas.2026_12_10_ggp
+        filters:
+          optimization: {capacity_scenario: flo_functional_2829_dec_10_2026, student_population: applied_or_enrolled}
+          assignment: {capacity_scenario: flo_functional_2829_dec_10_2026, student_population: applied_or_enrolled}
+    hint_zoning:
+      - /soalnas/share/data/school_choice/local_runs/attendance_areas_12-10b_planning_areas/all/seed3/frl1_racial1/overage0.1_shortage0.1/pipeline_cp_int_PlanningArea_0-PlanningArea_0_tl_60.0_15e54473/zonings.json.xz  # 892
+      - /soalnas/share/data/school_choice/local_runs/attendance_areas_12-10b_planning_areas/all/seed3/frl1_racial1/overage0.1_shortage0.1/pipeline_cp_int_PlanningArea_0-PlanningArea_0_tl_60.0_719e9088/zonings.json.xz  # 896
+
+execution:
+  output_dir: '/soalnas/share/data/school_choice/local_runs/attendance_areas_12-22_flo_2829_reed_maps'
+  skip_existing: true
+  rerun_failed: true
+  sequential: false
+
+metrics:
+  strict: true
+  compute_stage_metrics: false
+  summary_csv: 'summary.csv'
+  stages_csv: 'stages.csv'
+
+visualization:
+  enabled: true
+  stages: final
+
+matching:
+  enabled: true
+  config: ../../../assignment/configs/attendance_areas/dc_toggles_nodesig_2627.yaml
+  compute_stage_assignments: false
+  policies: all
+  evaluate_in:
+    - {student_population: applicant}
+    - {student_population: enrolled}
+    - {student_population: enrolled_all}
