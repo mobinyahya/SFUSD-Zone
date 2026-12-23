@@ -856,6 +856,7 @@ sheet, date included:
 | `ideal_alvarado_w2w_10_23_26` | Baseline, with Alvarado (420) wall-to-wall Spanish DLI |
 | `ideal_westportal_w2w_10_23_26` | Baseline, with West Portal (876) wall-to-wall Cantonese DLI |
 | `ideal_star_king_w2w_10_23_26` | Baseline, with Starr King (838) wall-to-wall Mandarin DLI |
+| `flo_functional_2829_dec_10_2026` | FLO's 2028-29 functional capacities, revised 2026-12-10 (`2028-29 Functional Capacities for FLO.xlsx`, converted by `convert_flo_capacities.py` into its own file): the Nov 13 baseline with Carmichael (449) an attendance-area GE school, the language programs at Bryant, Taylor, Muir, Serra, Longfellow, Rosa Parks and Revere folded into GE, and one room fewer at Lau (CAN BIL) and Hillcrest (SP BIL) |
 
 The workbook is the source of truth for these scenarios twice over: for the
 seats, and for which schools are attendance-area schools. A school with any

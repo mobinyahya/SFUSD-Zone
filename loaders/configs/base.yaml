@@ -653,6 +653,13 @@ files:
     path: Data/capacity_management/sfusd_capacities_2627.csv
     root: data
     classification: internal
+  # FLO's 2028-29 functional capacities (Data/capacity_management/raw/2028-29
+  # Functional Capacities for FLO.xlsx, revised 2026-12-10), converted by
+  # analysis/data_prep/convert_flo_capacities.py.
+  capacity.sfusd.flo_2829:
+    path: Data/capacity_management/sfusd_capacities_flo_2829.csv
+    root: data
+    classification: internal
 
   census.blocks.2010:
     path: shapefiles/geo_export_d4e9e90c-ff77-4dc9-a766-6a1a7f7d9f9c.shp
@@ -1080,6 +1087,12 @@ capacity_scenarios:
   # Nov 13 one (capacity_management/derived/).
   ideal_baseline_bessie_ge_dec_9_2026:
     source: capacity.sfusd.2627
+  # FLO's 2028-29 functional capacities as revised 2026-12-10: the Dec 9
+  # scenario above with the approved program consolidations (Bryant, Taylor,
+  # Muir, Serra, Longfellow, Rosa Parks and Revere language programs become GE)
+  # and one room fewer at Lau (CAN BIL) and Hillcrest (SP BIL).
+  flo_functional_2829_dec_10_2026:
+    source: capacity.sfusd.flo_2829
   webster_plus_66_ge_2324:
     year: "2324"
     include_mission_bay: false
