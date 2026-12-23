@@ -161,6 +161,12 @@ class MatchingRunConfig:
         if policies not in {"own", "all"}:
             raise ValueError("matching.policies must be 'own' or 'all'.")
         evaluate_in = raw.get("evaluate_in") or []
+        if isinstance(evaluate_in, (list, tuple)):
+            # A Slurm plan saves the frozen form: each entry as its item pairs.
+            evaluate_in = [
+                dict(entry) if entry and isinstance(entry, (list, tuple)) else entry
+                for entry in evaluate_in
+            ]
         if not isinstance(evaluate_in, list) or not all(
             isinstance(entry, Mapping) and entry for entry in evaluate_in
         ):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -358,6 +359,18 @@ def test_evaluate_in_adds_one_target_per_assignment_override(tmp_path):
         assert filters["student_population"] == population
     # The run's own data is left untouched.
     assert task.config["data"] == EVAL_DATA
+
+
+def test_evaluate_in_survives_a_slurm_plan_round_trip():
+    matching = MatchingRunConfig.from_dict(
+        {
+            "enabled": True,
+            "config": str(ASSIGNMENT_CONFIG),
+            "evaluate_in": [{"student_population": "applicant"}],
+        }
+    )
+    saved = json.loads(json.dumps(asdict(matching)))
+    assert MatchingRunConfig.from_dict(saved) == matching
 
 
 @pytest.mark.parametrize(
